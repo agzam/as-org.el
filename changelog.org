@@ -1,7 +1,8 @@
 #+TITLE: Changelog
 
 * Unreleased
-- A list item keeps every block it holds, in both formats: nested lists, later paragraphs, code blocks, quotes and tables. Markdown used to keep only the first paragraph of an item, so =prisma-yank-mode= pasted a nested list without its sub-items, and a commit of an edited list deleted them from the source
+- prisma is now as-org, and lives at agzam/as-org.el; Prisma is also the name of an ORM schema language that has its own Emacs mode. =M-x as-org= replaces =prisma-convert=, and every other =prisma-= name starts with =as-org-= instead: =as-org-yank-mode=, =as-org-commit=, =as-org-parse= and the rest. Error messages no longer start with "Prisma:". agzam/prisma.el stays at 1.3.0
+- A list item keeps every block it holds, in both formats: nested lists, later paragraphs, code blocks, quotes and tables. Markdown used to keep only the first paragraph of an item, so =as-org-yank-mode= pasted a nested list without its sub-items, and a commit of an edited list deleted them from the source
 - Org reads the indented lines under a list item as its blocks; a code block there keeps its indentation under its own =#+begin_src= line, and a bullet alone on its line is an empty item
 - Markdown HTML blocks, link reference definitions and text tree-sitter fails to parse pass through as they are, and indented code blocks become code blocks; all of them used to be dropped
 - Org: text after =#+begin_quote=, =#+end_quote= or =#+end_src= on the same line stays in the text; it used to be dropped

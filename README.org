@@ -1,41 +1,41 @@
-#+TITLE: prisma.el
-[[https://github.com/agzam/prisma.el/actions/workflows/run-tests.yml][https://github.com/agzam/prisma.el/actions/workflows/run-tests.yml/badge.svg]]
+#+TITLE: as-org.el
+[[https://github.com/agzam/as-org.el/actions/workflows/run-tests.yml][https://github.com/agzam/as-org.el/actions/workflows/run-tests.yml/badge.svg]]
 
-Edit a Markdown buffer in Org mode, or an Org buffer in Markdown mode, then write the edits back. prisma rewrites only the blocks you changed and leaves the rest of the original as it was.
+Edit a Markdown buffer in Org mode, or an Org buffer in Markdown mode, then write the edits back. as-org rewrites only the blocks you changed and leaves the rest of the original as it was.
 
 * Usage
 
-In a Markdown buffer, run =M-x prisma-convert=. A mirror buffer opens with the same text in Org mode, point on the same text. Edit it as Org: move headings with =org-metaup=, restructure lists, edit tables. Then:
+In a Markdown buffer, run =M-x as-org=. A mirror buffer opens with the same text in Org mode, point on the same text. Edit it as Org: move headings with =org-metaup=, restructure lists, edit tables. Then:
 
-- =C-c C-c= (=prisma-commit=) writes the edits back to the Markdown buffer.
-- =C-c C-k= (=prisma-cancel=) closes the mirror and leaves the Markdown as it was.
-- =M-x prisma-diff= counts the blocks you modified, inserted and deleted so far.
+- =C-c C-c= (=as-org-commit=) writes the edits back to the Markdown buffer.
+- =C-c C-k= (=as-org-cancel=) closes the mirror and leaves the Markdown as it was.
+- =M-x as-org-diff= counts the blocks you modified, inserted and deleted so far.
 
-In an Org buffer, =prisma-convert= opens a Markdown mirror instead. With an active region, it converts only the region.
+In an Org buffer, =as-org= opens a Markdown mirror instead. With an active region, it converts only the region.
 
 * Pasting between formats
 
 #+begin_src emacs-lisp
-(prisma-yank-mode 1)
+(as-org-yank-mode 1)
 #+end_src
 
 A kill remembers the format of the buffer it came from. Yank it into a buffer of the other format and it arrives converted: Markdown arrives in an Org buffer as Org, and Org arrives in a Markdown buffer as Markdown. Kills from other buffers, and yanks into other buffers, stay as they are. The mode works on the kill ring itself, so =yank=, =yank-pop= and Evil's =p= and =P= all convert.
 
-To paste a kill unconverted, press =C-u= before the paste command, or bind =prisma-yank-inhibit= to non-nil around it. When a conversion fails, the kill is pasted as it is and the echo area shows the error.
+To paste a kill unconverted, press =C-u= before the paste command, or bind =as-org-yank-inhibit= to non-nil around it. When a conversion fails, the kill is pasted as it is and the echo area shows the error.
 
 * Installation
 
 #+begin_src emacs-lisp
-(package-vc-install "https://github.com/agzam/prisma.el")
+(package-vc-install "https://github.com/agzam/as-org.el")
 #+end_src
 
-prisma needs Emacs 29.1 or newer, built with tree-sitter support. Markdown buffers are the buffers in =markdown-mode= or =gfm-mode=, from the markdown-mode package.
+as-org needs Emacs 29.1 or newer, built with tree-sitter support. Markdown buffers are the buffers in =markdown-mode= or =gfm-mode=, from the markdown-mode package.
 
-The Markdown parser needs the tree-sitter grammars =markdown= and =markdown-inline= from [[https://github.com/tree-sitter-grammars/tree-sitter-markdown][tree-sitter-grammars/tree-sitter-markdown]]. =M-x prisma-md-install-grammars= builds and installs both; it needs git and a C compiler. A grammar works with one tree-sitter ABI of Emacs, so after a major Emacs upgrade you may need to run it again.
+The Markdown parser needs the tree-sitter grammars =markdown= and =markdown-inline= from [[https://github.com/tree-sitter-grammars/tree-sitter-markdown][tree-sitter-grammars/tree-sitter-markdown]]. =M-x as-org-md-install-grammars= builds and installs both; it needs git and a C compiler. A grammar works with one tree-sitter ABI of Emacs, so after a major Emacs upgrade you may need to run it again.
 
 * Status
 
-prisma is no longer experimental, but take care with large and important documents. Org is a tree and Markdown is a flat list of blocks with many dialects, so an edit in one place can now and then change text somewhere else. Keep such documents under version control. When prisma does something wrong, please open an issue with the text that shows it.
+as-org is no longer experimental, but take care with large and important documents. Org is a tree and Markdown is a flat list of blocks with many dialects, so an edit in one place can now and then change text somewhere else. Keep such documents under version control. When as-org does something wrong, please open an issue with the text that shows it.
 
 Markdown and Org do not share every construct. A construct with no counterpart in the other format passes through as plain text and comes back unchanged.
 
@@ -45,7 +45,7 @@ Markdown and Org do not share every construct. A construct with no counterpart i
 - [[https://joostkremers.github.io/pandoc-mode/][pandoc-mode]] converts whole documents between many formats with Pandoc.
 - [[https://github.com/Fanael/edit-indirect][edit-indirect]] edits a region in a separate buffer, in another major mode, without converting it.
 
-prisma converts both ways, and a commit changes only the blocks you edited.
+as-org converts both ways, and a commit changes only the blocks you edited.
 
 * License
 

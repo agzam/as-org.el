@@ -1,4 +1,4 @@
-;;; prisma-fixture-tests.el --- Convert, edit and commit tests -*- lexical-binding: t; no-byte-compile: t; -*-
+;;; as-org-fixture-tests.el --- Convert, edit and commit tests -*- lexical-binding: t; no-byte-compile: t; -*-
 ;;
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
@@ -11,15 +11,15 @@
 
 (require 'buttercup)
 (require 'test-check)
-(require 'prisma)
-(require 'prisma-model)
-(require 'prisma-md)
-(require 'prisma-org)
-(require 'prisma-test-gen)
+(require 'as-org)
+(require 'as-org-model)
+(require 'as-org-md)
+(require 'as-org-org)
+(require 'as-org-test-gen)
 
 ;;;; Test runner
 
-(defun prisma-fixture--commit (source-mode source-text edit-fn)
+(defun as-org-fixture--commit (source-mode source-text edit-fn)
   "Convert SOURCE-TEXT in SOURCE-MODE, call EDIT-FN in the mirror, commit.
 Return the source text after the commit."
   (let ((source-buf (generate-new-buffer " *fixture-src*")))
@@ -29,24 +29,24 @@ Return the source text after the commit."
             (insert source-text)
             (funcall source-mode)
             (goto-char (point-min)))
-          (with-current-buffer (with-current-buffer source-buf (prisma-convert))
+          (with-current-buffer (with-current-buffer source-buf (as-org))
             (funcall edit-fn)
-            (prisma-commit))
+            (as-org-commit))
           (with-current-buffer source-buf
             (buffer-substring-no-properties (point-min) (point-max))))
       (when (buffer-live-p source-buf)
         (kill-buffer source-buf))
       (dolist (buf (buffer-list))
-        (when (string-prefix-p "*prisma:" (buffer-name buf))
+        (when (string-prefix-p "*as-org:" (buffer-name buf))
           (let ((kill-buffer-query-functions nil)
-                (prisma--skip-kill-confirm t))
+                (as-org--skip-kill-confirm t))
             (kill-buffer buf)))))))
 
-(defun prisma-fixture--run (source-mode source-text edits)
+(defun as-org-fixture--run (source-mode source-text edits)
   "Commit SOURCE-TEXT in SOURCE-MODE after EDITS to its mirror.
 EDITS is a list of (SEARCH . REPLACE) pairs; replacing keeps the text
 properties around the match."
-  (prisma-fixture--commit
+  (as-org-fixture--commit
    source-mode source-text
    (lambda ()
      (let ((case-fold-search nil))
@@ -56,21 +56,21 @@ properties around the match."
            (error "Fixture edit: could not find %S in mirror" (car edit)))
          (replace-match (cdr edit) t t))))))
 
-(defun prisma-fixture--mode (format)
+(defun as-org-fixture--mode (format)
   "Return the major mode of FORMAT."
   (if (eq format 'org) #'org-mode #'markdown-mode))
 
-(defun prisma-fixture--variant (format node text)
+(defun as-org-fixture--variant (format node text)
   "Return TEXT, the rendering of NODE in FORMAT, written another way.
 The variant reads back as the same node, so a commit that leaves NODE
 alone must leave the variant byte for byte."
-  (pcase (list format (prisma-model-type node))
+  (pcase (list format (as-org-model-type node))
     (`(org ,(or 'code-block 'blockquote))
      (replace-regexp-in-string "^#\\+\\(begin\\|end\\)_\\(src\\|quote\\)" #'upcase text t))
     ('(org horiz-rule) "----------")
     ('(markdown horiz-rule) "***")
     ('(markdown list)
-     (if (prisma-model-prop node :ordered) text (replace-regexp-in-string "^- " "* " text t t)))
+     (if (as-org-model-prop node :ordered) text (replace-regexp-in-string "^- " "* " text t t)))
     ('(markdown code-block)
      (if (or (string-search "~" text) (not (string-match-p "\\````[^`]" text)))
          text
@@ -79,20 +79,20 @@ alone must leave the variant byte for byte."
      (replace-regexp-in-string "\\*\\*\\([^*\n]+\\)\\*\\*" "__\\1__" text t))
     (_ text)))
 
-(defun prisma-fixture--replace-words (node edits)
+(defun as-org-fixture--replace-words (node edits)
   "Return NODE with EDITS, (WORD . NEW) pairs, made in each string of its tree."
-  (prisma-model-node
-   (prisma-model-type node)
-   :children (mapcar (lambda (child) (prisma-fixture--replace-words child edits))
-                     (prisma-model-children node))
+  (as-org-model-node
+   (as-org-model-type node)
+   :children (mapcar (lambda (child) (as-org-fixture--replace-words child edits))
+                     (as-org-model-children node))
    :props (seq-mapcat (pcase-lambda (`(,key ,value))
                         (list key (if (stringp value)
                                       (seq-reduce (lambda (s edit) (string-replace (car edit) (cdr edit) s))
                                                   edits value)
                                     value)))
-                      (seq-partition (prisma-model-props node) 2))))
+                      (seq-partition (as-org-model-props node) 2))))
 
-(defun prisma-fixture--expected (pairs separators trailing)
+(defun as-org-fixture--expected (pairs separators trailing)
   "Return the source of PAIRS, (INDEX . TEXT) of each block, then TRAILING.
 Blocks that were neighbors keep their separator, the INDEX-th of
 SEPARATORS in turn; a new block, its INDEX nil, gets a blank line."
@@ -106,20 +106,20 @@ SEPARATORS in turn; a new block, its INDEX nil, gets a blank line."
                            pairs (cdr pairs)))
           trailing))
 
-(defun prisma-fixture--source (format doc separators trailing)
+(defun as-org-fixture--source (format doc separators trailing)
   "Return the blocks of DOC in FORMAT joined by SEPARATORS, then TRAILING.
 SEPARATORS is a vector, used in turn."
-  (prisma-fixture--expected
-   (seq-map-indexed (lambda (node i) (cons i (prisma-render-node format node)))
-                    (prisma-model-children doc))
+  (as-org-fixture--expected
+   (seq-map-indexed (lambda (node i) (cons i (as-org-render-node format node)))
+                    (as-org-model-children doc))
    separators trailing))
 
-(defun prisma-fixture--once-words (text)
+(defun as-org-fixture--once-words (text)
   "Return the generated words that occur exactly once in TEXT."
   (seq-filter (lambda (word) (= 2 (length (split-string text (regexp-quote word)))))
-              prisma-test-gen-words))
+              as-org-test-gen-words))
 
-(defmacro prisma-fixture-with-source (mode text &rest body)
+(defmacro as-org-fixture-with-source (mode text &rest body)
   "Run BODY in a buffer of TEXT in MODE, point at its start, shown in the window.
 Kill it, and every mirror and diff buffer, afterwards."
   (declare (indent 2))
@@ -132,32 +132,32 @@ Kill it, and every mirror and diff buffer, afterwards."
            (goto-char (point-min))
            ,@body)
        (let ((kill-buffer-query-functions nil)
-             (prisma--skip-kill-confirm t))
+             (as-org--skip-kill-confirm t))
          (dolist (buf (cons source (buffer-list)))
            (when (and (buffer-live-p buf)
                       (or (eq buf source)
-                          (string-prefix-p "*prisma" (buffer-name buf))))
+                          (string-prefix-p "*as-org" (buffer-name buf))))
              (kill-buffer buf)))))))
 
-(defun prisma-fixture--header ()
+(defun as-org-fixture--header ()
   "Return the text of the header line; `format-mode-line' gives \"\" in batch."
   (mapconcat (lambda (part) (or part "")) header-line-format ""))
 
-(defun prisma-fixture--screen-line ()
+(defun as-org-fixture--screen-line ()
   "Return the line of point counted from the top of the window."
   (count-lines (window-start) (line-beginning-position)))
 
-(defun prisma-fixture--at (text)
+(defun as-org-fixture--at (text)
   "Move point to the start of the first TEXT in the buffer."
   (goto-char (point-min))
   (search-forward text)
   (goto-char (match-beginning 0)))
 
-(defun prisma-fixture--node-region (idx)
+(defun as-org-fixture--node-region (idx)
   "Return (START . END) of the mirror text of source node IDX."
   (save-excursion
     (goto-char (point-min))
-    (when-let* ((match (text-property-search-forward 'prisma-node-idx idx t)))
+    (when-let* ((match (text-property-search-forward 'as-org-node-idx idx t)))
       (cons (prop-match-beginning match) (prop-match-end match)))))
 
 ;;;; Properties
@@ -166,54 +166,54 @@ Kill it, and every mirror and diff buffer, afterwards."
 
   (it "change exactly the edited words in the source, and leave the other blocks as written"
     (tc/checking "edit words" (:num-tests 100 :seed 42)
-        [doc prisma-test-gen-document
+        [doc as-org-test-gen-document
          format (gen/elements '(markdown org))
          separators (gen/vector (gen/elements '("\n\n" "\n\n\n" "\n\n\n\n")) 1 3)
          trailing (gen/elements '("" "\n"))
          picks (gen/vector gen/nat 1 3)
          variants (gen/vector gen/boolean 5)]
-      (let* ((nodes (prisma-model-children doc))
-             (words (prisma-fixture--once-words (prisma-fixture--source format doc ["\n\n"] "")))
+      (let* ((nodes (as-org-model-children doc))
+             (words (as-org-fixture--once-words (as-org-fixture--source format doc ["\n\n"] "")))
              (edits (when words
                       (mapcar (lambda (word) (cons word (concat (upcase word) "Q")))
                               (seq-uniq (mapcar (lambda (i) (nth (mod i (length words)) words))
                                                 picks)))))
              (texts (seq-map-indexed
                      (lambda (node i)
-                       (let ((text (prisma-render-node format node)))
+                       (let ((text (as-org-render-node format node)))
                          (cond ((seq-some (lambda (edit) (string-search (car edit) text)) edits)
-                                (list text (prisma-render-node
-                                            format (prisma-fixture--replace-words node edits))))
+                                (list text (as-org-render-node
+                                            format (as-org-fixture--replace-words node edits))))
                                ((aref variants i)
-                                (make-list 2 (prisma-fixture--variant format node text)))
+                                (make-list 2 (as-org-fixture--variant format node text)))
                                (t (list text text)))))
                      nodes)))
         (when edits
-          (expect (prisma-fixture--run
-                   (prisma-fixture--mode format)
-                   (prisma-fixture--expected (seq-map-indexed (lambda (pair i) (cons i (car pair))) texts)
+          (expect (as-org-fixture--run
+                   (as-org-fixture--mode format)
+                   (as-org-fixture--expected (seq-map-indexed (lambda (pair i) (cons i (car pair))) texts)
                                              separators trailing)
                    edits)
-                  :to-equal (prisma-fixture--expected
+                  :to-equal (as-org-fixture--expected
                              (seq-map-indexed (lambda (pair i) (cons i (cadr pair))) texts)
                              separators trailing))))))
 
   (it "add a paragraph inserted after any block, and keep the other blocks and their spacing"
     (tc/checking "insert paragraph" (:num-tests 100 :seed 42)
-        [doc prisma-test-gen-document
+        [doc as-org-test-gen-document
          format (gen/elements '(markdown org))
          separators (gen/vector (gen/elements '("\n\n" "\n\n\n")) 1 3)
          trailing (gen/elements '("" "\n"))
          k gen/nat]
-      (when-let* ((pairs (seq-map-indexed (lambda (node i) (cons i (prisma-render-node format node)))
-                                          (prisma-model-children doc)))
+      (when-let* ((pairs (seq-map-indexed (lambda (node i) (cons i (as-org-render-node format node)))
+                                          (as-org-model-children doc)))
                   (k (mod k (length pairs))))
-        (expect (prisma-fixture--commit
-                 (prisma-fixture--mode format) (prisma-fixture--expected pairs separators trailing)
+        (expect (as-org-fixture--commit
+                 (as-org-fixture--mode format) (as-org-fixture--expected pairs separators trailing)
                  (lambda ()
-                   (goto-char (cdr (prisma-fixture--node-region k)))
+                   (goto-char (cdr (as-org-fixture--node-region k)))
                    (insert "\n\nzz new")))
-                :to-equal (prisma-fixture--expected
+                :to-equal (as-org-fixture--expected
                            (append (seq-take pairs (1+ k)) '((nil . "zz new")) (seq-drop pairs (1+ k)))
                            separators trailing)))))
 
@@ -221,48 +221,48 @@ Kill it, and every mirror and diff buffer, afterwards."
     ;; An Org source is left out: in its Markdown mirror a deletion can put
     ;; two lists side by side, which Markdown reads as one list.
     (tc/checking "delete block" (:num-tests 100 :seed 42)
-        [doc prisma-test-gen-document
+        [doc as-org-test-gen-document
          separators (gen/vector (gen/elements '("\n\n" "\n\n\n")) 1 3)
          trailing (gen/elements '("" "\n"))
          k gen/nat]
-      (let ((pairs (seq-map-indexed (lambda (node i) (cons i (prisma-render-node 'markdown node)))
-                                    (prisma-model-children doc))))
+      (let ((pairs (seq-map-indexed (lambda (node i) (cons i (as-org-render-node 'markdown node)))
+                                    (as-org-model-children doc))))
         (when (cdr pairs)
           (let ((k (mod k (length pairs))))
-            (expect (prisma-fixture--commit
-                     #'markdown-mode (prisma-fixture--expected pairs separators trailing)
+            (expect (as-org-fixture--commit
+                     #'markdown-mode (as-org-fixture--expected pairs separators trailing)
                      (lambda ()
-                       (pcase-let ((`(,beg . ,end) (prisma-fixture--node-region k)))
+                       (pcase-let ((`(,beg . ,end) (as-org-fixture--node-region k)))
                          (if (= k 0)
                              (delete-region beg (min (point-max) (+ end 2)))
                            (delete-region (- beg 2) end)))))
-                    :to-equal (prisma-fixture--expected
+                    :to-equal (as-org-fixture--expected
                                (append (seq-take pairs k) (seq-drop pairs (1+ k)))
                                separators trailing))))))))
 
 (describe "Fixtures: edits the properties do not make"
 
   (it "a new paragraph that repeats a block reaches the source"
-    (expect (prisma-fixture--commit #'markdown-mode "a"
+    (expect (as-org-fixture--commit #'markdown-mode "a"
                                     (lambda () (goto-char (point-max)) (insert "\n\na")))
             :to-equal "a\n\na"))
 
   (it "a block whose mirror reads back as two blocks stays byte for byte"
-    (expect (prisma-fixture--run #'org-mode "* h\n\na\n---\nb" '(("h" . "H")))
+    (expect (as-org-fixture--run #'org-mode "* h\n\na\n---\nb" '(("h" . "H")))
             :to-equal "* H\n\na\n---\nb"))
 
   (it "a table of rules alone survives an edit in the Markdown mirror"
-    (expect (prisma-fixture--run #'org-mode "A\n\n|---+---|\n\nB" '(("B" . "Bx")))
+    (expect (as-org-fixture--run #'org-mode "A\n\n|---+---|\n\nB" '(("B" . "Bx")))
             :to-equal "A\n\n|---+---|\n\nBx"))
 
   (it "an untouched code block keeps its own fences and keywords"
-    (expect (prisma-fixture--run #'markdown-mode "~~~\n~~~\n\na" '(("a" . "b")))
+    (expect (as-org-fixture--run #'markdown-mode "~~~\n~~~\n\na" '(("a" . "b")))
             :to-equal "~~~\n~~~\n\nb")
-    (expect (prisma-fixture--run #'org-mode "#+BEGIN_SRC\n#+END_SRC\n\na" '(("a" . "b")))
+    (expect (as-org-fixture--run #'org-mode "#+BEGIN_SRC\n#+END_SRC\n\na" '(("a" . "b")))
             :to-equal "#+BEGIN_SRC\n#+END_SRC\n\nb"))
 
   (it "a block retyped without its text properties keeps the spacing around it"
-    (expect (prisma-fixture--commit #'markdown-mode "a\n\n\nb\n\n\nc"
+    (expect (as-org-fixture--commit #'markdown-mode "a\n\n\nb\n\n\nc"
                                     (lambda ()
                                       (goto-char (point-min))
                                       (search-forward "b")
@@ -272,7 +272,7 @@ Kill it, and every mirror and diff buffer, afterwards."
 
 ;;;; MD -> Org -> MD fixtures
 
-(defvar prisma-fixture--md-to-org
+(defvar as-org-fixture--md-to-org
   '((:name "edit: code block language"
      :source "```python\nx = 1\n```"
      :edits (("#+begin_src python" . "#+begin_src ruby"))
@@ -313,7 +313,7 @@ Each entry is a plist with :name, :source, :edits and :expected.")
 
 ;;;; Org -> MD -> Org fixtures
 
-(defvar prisma-fixture--org-to-md
+(defvar as-org-fixture--org-to-md
   '((:name "edit: code block language"
      :source "#+begin_src python\nx = 1\n#+end_src"
      :edits (("```python" . "```ruby"))
@@ -333,27 +333,27 @@ Each entry is a plist with :name, :source, :edits and :expected.")
 
 (describe "Fixtures: MD -> Org -> MD"
 
-  (dolist (case prisma-fixture--md-to-org)
+  (dolist (case as-org-fixture--md-to-org)
     (let ((source (plist-get case :source))
           (edits (plist-get case :edits))
           (expected (plist-get case :expected)))
       (it (plist-get case :name)
-        (expect (prisma-fixture--run #'markdown-mode source edits)
+        (expect (as-org-fixture--run #'markdown-mode source edits)
                 :to-equal expected)))))
 
 (describe "Fixtures: Org -> MD -> Org"
 
-  (dolist (case prisma-fixture--org-to-md)
+  (dolist (case as-org-fixture--org-to-md)
     (let ((source (plist-get case :source))
           (edits (plist-get case :edits))
           (expected (plist-get case :expected)))
       (it (plist-get case :name)
-        (expect (prisma-fixture--run #'org-mode source edits)
+        (expect (as-org-fixture--run #'org-mode source edits)
                 :to-equal expected)))))
 
 ;;;; Rearrangement fixtures (require text property preservation)
 
-(defvar prisma-fixture--rearrangements
+(defvar as-org-fixture--rearrangements
   '((:name "B1: metaup step 2 before step 1"
      :source "# Guide\n\n## Steps\n\n### Step 1\n\nDo first thing\n\n### Step 2\n\nDo second thing"
      :target-line "*** Step 2"
@@ -425,9 +425,9 @@ Each entry is a plist with :name, :source, :edits and :expected.")
   "Rearrangement test cases requiring org-metaup/metadown.")
 
 
-(defun prisma-fixture--run-rearrangement (case)
+(defun as-org-fixture--run-rearrangement (case)
   "Run a rearrangement fixture CASE."
-  (prisma-fixture--commit
+  (as-org-fixture--commit
    #'markdown-mode (plist-get case :source)
    (lambda ()
      (goto-char (point-min))
@@ -440,11 +440,11 @@ Each entry is a plist with :name, :source, :edits and :expected.")
 
 (describe "Fixtures: Rearrangements"
 
-  (dolist (case prisma-fixture--rearrangements)
+  (dolist (case as-org-fixture--rearrangements)
     (let ((name (plist-get case :name))
           (verify-fn (plist-get case :verify)))
       (it name
-        (let ((result (prisma-fixture--run-rearrangement case)))
+        (let ((result (as-org-fixture--run-rearrangement case)))
           (expect (funcall verify-fn result) :to-be-truthy))))))
 
 ;;;; Edge case tests (programmatic)
@@ -452,13 +452,13 @@ Each entry is a plist with :name, :source, :edits and :expected.")
 (describe "Edge cases"
 
   (it "no-change commit: returns to source cleanly"
-    (expect (prisma-fixture--commit #'markdown-mode "# Hello\n\nWorld" #'ignore)
+    (expect (as-org-fixture--commit #'markdown-mode "# Hello\n\nWorld" #'ignore)
             :to-equal "# Hello\n\nWorld"))
 
   (it "a short new paragraph in a long document reaches the source"
     (let ((source (mapconcat (lambda (i) (format "Paragraph %d with some words in it." i))
                              (number-sequence 1 12) "\n\n")))
-      (expect (prisma-fixture--run #'markdown-mode source
+      (expect (as-org-fixture--run #'markdown-mode source
                                    '(("Paragraph 1 with some words in it."
                                       . "Paragraph 1 with some words in it.\n\nNew para")))
               :to-equal (string-replace "Paragraph 1 with some words in it."
@@ -466,169 +466,169 @@ Each entry is a plist with :name, :source, :edits and :expected.")
                                         source))))
 
   (it "region conversion: edits change the region alone, point on the same text"
-    (prisma-fixture-with-source #'markdown-mode "# Keep This\n\n## Convert This\n\nOld text\n\n# Keep That"
+    (as-org-fixture-with-source #'markdown-mode "# Keep This\n\n## Convert This\n\nOld text\n\n# Keep That"
       (let ((source (current-buffer)))
         (search-forward "Old text")
         (set-mark (point))
-        (prisma-fixture--at "## Convert")
+        (as-org-fixture--at "## Convert")
         (activate-mark)
-        (with-current-buffer (prisma-convert)
-          (expect (prisma-fixture--header) :to-match " \\[region\\] ")
+        (with-current-buffer (as-org)
+          (expect (as-org-fixture--header) :to-match " \\[region\\] ")
           (expect (point) :to-equal 1)
           (with-current-buffer source (goto-char (point-max)))
-          (prisma-fixture--at "Old")
+          (as-org-fixture--at "Old")
           (replace-match "New" t t)
-          (prisma-fixture--at "New")
-          (prisma-commit))
+          (as-org-fixture--at "New")
+          (as-org-commit))
         (expect (buffer-string) :to-equal "# Keep This\n\n## Convert This\n\nNew text\n\n# Keep That")
         (expect (buffer-substring (point) (+ 3 (point))) :to-equal "New")
-        (prisma-fixture--at "## Convert")
+        (as-org-fixture--at "## Convert")
         (set-mark (point))
         (search-forward "New text")
         (activate-mark)
-        (with-current-buffer (prisma-convert)
-          (prisma-fixture--at "New")
-          (prisma-cancel))
+        (with-current-buffer (as-org)
+          (as-org-fixture--at "New")
+          (as-org-cancel))
         (expect (buffer-substring (point) (+ 3 (point))) :to-equal "New")))))
 
 (describe "Commands"
 
   (it "convert shows the mirror in the other format, unmodified, point on the same text"
-    (prisma-fixture-with-source #'markdown-mode "**x**\n\nB para"
-      (prisma-fixture--at "B")
-      (let ((mirror (prisma-convert)))
+    (as-org-fixture-with-source #'markdown-mode "**x**\n\nB para"
+      (as-org-fixture--at "B")
+      (let ((mirror (as-org)))
         (expect (window-buffer) :to-be mirror)
         (expect (list major-mode (buffer-modified-p) (buffer-string) (point))
                 :to-equal '(org-mode nil "*x*\n\nB para" 6))))
-    (prisma-fixture-with-source #'org-mode "* a"
-      (expect (with-current-buffer (prisma-convert) major-mode) :to-be 'markdown-mode)))
+    (as-org-fixture-with-source #'org-mode "* a"
+      (expect (with-current-buffer (as-org) major-mode) :to-be 'markdown-mode)))
 
   (it "convert opens Markdown in text-mode when markdown-mode is not installed"
     (cl-letf (((symbol-function 'markdown-mode) nil))
-      (prisma-fixture-with-source #'org-mode "* a"
-        (expect (with-current-buffer (prisma-convert)
-                  (list major-mode prisma-mirror-mode (buffer-string)))
+      (as-org-fixture-with-source #'org-mode "* a"
+        (expect (with-current-buffer (as-org)
+                  (list major-mode as-org-mirror-mode (buffer-string)))
                 :to-equal '(text-mode t "# a")))))
 
   (it "convert replaces a stale mirror, even a read-only one"
-    (prisma-fixture-with-source #'markdown-mode "# a"
-      (with-current-buffer (get-buffer-create (format "*prisma:%s:org*" (buffer-name)))
+    (as-org-fixture-with-source #'markdown-mode "# a"
+      (with-current-buffer (get-buffer-create (format "*as-org:%s:org*" (buffer-name)))
         (insert "stale")
         (setq buffer-read-only t))
-      (expect (with-current-buffer (prisma-convert) (buffer-string)) :to-equal "* a")))
+      (expect (with-current-buffer (as-org) (buffer-string)) :to-equal "* a")))
 
   (it "convert, commit and cancel keep the screen line of point"
-    (prisma-fixture-with-source
+    (as-org-fixture-with-source
         #'markdown-mode (mapconcat (lambda (i) (format "Para %d" i)) (number-sequence 1 30) "\n\n")
       (let ((source (current-buffer)))
-        (prisma-fixture--at "Para 20")
+        (as-org-fixture--at "Para 20")
         (forward-char 2)
         (set-window-start nil (save-excursion (forward-line -4) (point)))
-        (prisma-convert)
-        (expect (prisma-fixture--screen-line) :to-equal 4)
-        (prisma-fixture--at "Para 21")
+        (as-org)
+        (expect (as-org-fixture--screen-line) :to-equal 4)
+        (as-org-fixture--at "Para 21")
         (insert "z")
         (set-window-start nil (save-excursion (forward-line -6) (point)))
-        (prisma-commit)
-        (expect (list (current-buffer) (prisma-fixture--screen-line)) :to-equal (list source 6))
-        (prisma-convert)
+        (as-org-commit)
+        (expect (list (current-buffer) (as-org-fixture--screen-line)) :to-equal (list source 6))
+        (as-org)
         (set-window-start nil (save-excursion (forward-line -2) (point)))
-        (prisma-cancel)
-        (expect (list (current-buffer) (prisma-fixture--screen-line)) :to-equal (list source 2))
-        (prisma-convert)
+        (as-org-cancel)
+        (expect (list (current-buffer) (as-org-fixture--screen-line)) :to-equal (list source 2))
+        (as-org)
         (set-window-start nil (save-excursion (forward-line -3) (point)))
-        (prisma-commit)
-        (expect (list (current-buffer) (prisma-fixture--screen-line)) :to-equal (list source 3)))))
+        (as-org-commit)
+        (expect (list (current-buffer) (as-org-fixture--screen-line)) :to-equal (list source 3)))))
 
   (it "commit goes back to the source at the same text, without the mirror, counting changes"
-    (prisma-fixture-with-source #'markdown-mode "**x**\n\nB para\n\nC"
+    (as-org-fixture-with-source #'markdown-mode "**x**\n\nB para\n\nC"
       (let ((source (current-buffer))
-            (mirror (prisma-convert)))
+            (mirror (as-org)))
         (spy-on 'message)
-        (prisma-fixture--at "C")
+        (as-org-fixture--at "C")
         (insert "D")
-        (prisma-fixture--at "B")
-        (prisma-commit)
+        (as-org-fixture--at "B")
+        (as-org-commit)
         (expect (list (buffer-live-p mirror) (window-buffer) (buffer-string) (point))
                 :to-equal (list nil source "**x**\n\nB para\n\nDC" 8))
-        (expect 'message :to-have-been-called-with "prisma: committed %d change(s)" 1))))
+        (expect 'message :to-have-been-called-with "as-org: committed %d change(s)" 1))))
 
   (it "commit with nothing changed goes back to the same text without asking"
-    (prisma-fixture-with-source #'markdown-mode "**x**\n\nB para"
+    (as-org-fixture-with-source #'markdown-mode "**x**\n\nB para"
       (let ((source (current-buffer))
-            (mirror (prisma-convert)))
+            (mirror (as-org)))
         (spy-on 'message)
         (spy-on 'yes-or-no-p)
         (insert "z")
         (delete-char -1)
-        (prisma-fixture--at "B")
-        (prisma-commit)
+        (as-org-fixture--at "B")
+        (as-org-commit)
         (expect (list (buffer-live-p mirror) (window-buffer) (point)) :to-equal (list nil source 8))
         (expect 'yes-or-no-p :not :to-have-been-called)
-        (expect 'message :to-have-been-called-with "prisma: no changes to commit"))))
+        (expect 'message :to-have-been-called-with "as-org: no changes to commit"))))
 
   (it "commit writes into a read-only source"
-    (prisma-fixture-with-source #'markdown-mode "a"
+    (as-org-fixture-with-source #'markdown-mode "a"
       (setq buffer-read-only t)
-      (with-current-buffer (prisma-convert)
+      (with-current-buffer (as-org)
         (insert "z")
-        (prisma-commit))
+        (as-org-commit))
       (expect (buffer-string) :to-equal "za")))
 
   (it "commit asks before it overwrites a source changed since the conversion"
-    (prisma-fixture-with-source #'markdown-mode "a\n\nb"
+    (as-org-fixture-with-source #'markdown-mode "a\n\nb"
       (let ((source (current-buffer))
-            (mirror (prisma-convert)))
+            (mirror (as-org)))
         (with-current-buffer source (insert "s"))
         (insert "z")
         (spy-on 'yes-or-no-p :and-return-value nil)
-        (expect (prisma-commit) :to-throw 'user-error)
+        (expect (as-org-commit) :to-throw 'user-error)
         (expect (spy-calls-args-for 'yes-or-no-p 0)
                 :to-equal '("Source buffer was modified since conversion.  Commit anyway? "))
         (expect (list (with-current-buffer source (buffer-string)) (buffer-live-p mirror))
                 :to-equal (list "sa\n\nb" t))
         (spy-on 'yes-or-no-p :and-return-value t)
-        (prisma-commit)
+        (as-org-commit)
         (expect (buffer-string) :to-equal "za\n\nb"))))
 
   (it "commit refuses when the source is gone, and outside a mirror"
-    (prisma-fixture-with-source #'markdown-mode "a"
+    (as-org-fixture-with-source #'markdown-mode "a"
       (let ((source (current-buffer)))
-        (with-current-buffer (prisma-convert)
+        (with-current-buffer (as-org)
           (insert "z")
           (kill-buffer source)
-          (expect (prisma-commit) :to-throw 'error '("Prisma: source buffer no longer exists")))))
+          (expect (as-org-commit) :to-throw 'error '("Source buffer no longer exists")))))
     (with-temp-buffer
-      (dolist (command '(prisma-commit prisma-cancel prisma-diff))
-        (expect (funcall command) :to-throw 'error '("Prisma: not in a mirror buffer")))))
+      (dolist (command '(as-org-commit as-org-cancel as-org-diff))
+        (expect (funcall command) :to-throw 'error '("Not in an as-org mirror buffer")))))
 
   (it "commit keeps the mirror when a structural edit would change nothing"
-    (prisma-fixture-with-source #'markdown-mode "a\n\nb"
-      (let ((mirror (prisma-convert)))
-        (spy-on 'prisma--build-unified-replacement :and-return-value "a\n\nb")
+    (as-org-fixture-with-source #'markdown-mode "a\n\nb"
+      (let ((mirror (as-org)))
+        (spy-on 'as-org--build-unified-replacement :and-return-value "a\n\nb")
         (goto-char (point-max))
         (insert "\n\nc")
-        (expect (prisma-commit) :to-throw 'error)
+        (expect (as-org-commit) :to-throw 'error)
         (expect (buffer-live-p mirror) :to-be-truthy)
         (expect (with-current-buffer source (buffer-string)) :to-equal "a\n\nb"))))
 
   (it "cancel goes back to the untouched source at the same text"
-    (prisma-fixture-with-source #'markdown-mode "**x**\n\nB para"
+    (as-org-fixture-with-source #'markdown-mode "**x**\n\nB para"
       (let ((source (current-buffer))
-            (mirror (prisma-convert)))
+            (mirror (as-org)))
         (spy-on 'message)
-        (prisma-fixture--at "B")
-        (prisma-cancel)
+        (as-org-fixture--at "B")
+        (as-org-cancel)
         (expect (list (buffer-live-p mirror) (window-buffer) (buffer-string) (point))
                 :to-equal (list nil source "**x**\n\nB para" 8))
-        (expect 'message :to-have-been-called-with "prisma: conversion cancelled"))))
+        (expect 'message :to-have-been-called-with "as-org: conversion cancelled"))))
 
   (it "cancel and kill-buffer ask before they drop edits, and keep them on no"
-    (prisma-fixture-with-source #'markdown-mode "a"
-      (let ((mirror (prisma-convert)))
+    (as-org-fixture-with-source #'markdown-mode "a"
+      (let ((mirror (as-org)))
         (spy-on 'yes-or-no-p :and-return-value nil)
         (insert "z")
-        (expect (prisma-cancel) :to-throw 'user-error)
+        (expect (as-org-cancel) :to-throw 'user-error)
         (expect (kill-buffer mirror) :to-be nil)
         (expect (mapcar #'car (spy-calls-all-args 'yes-or-no-p))
                 :to-equal '("Mirror buffer has unsaved changes.  Cancel anyway? "
@@ -637,52 +637,52 @@ Each entry is a plist with :name, :source, :edits and :expected.")
         (spy-calls-reset 'yes-or-no-p)
         (expect (kill-buffer mirror) :to-be t)
         (expect 'yes-or-no-p :not :to-have-been-called)))
-    (prisma-fixture-with-source #'markdown-mode "a"
-      (let ((mirror (prisma-convert)))
+    (as-org-fixture-with-source #'markdown-mode "a"
+      (let ((mirror (as-org)))
         (spy-on 'yes-or-no-p :and-return-value t)
         (insert "z")
-        (prisma-cancel)
+        (as-org-cancel)
         (expect (buffer-live-p mirror) :to-be nil)
         (expect (spy-calls-count 'yes-or-no-p) :to-equal 1))))
 
   (it "diff counts the blocks edited in the mirror, in the mirror's format"
-    (prisma-fixture-with-source #'markdown-mode "| a |\n|---|\n| 1 |\n\nB\n\nC"
-      (prisma-convert)
+    (as-org-fixture-with-source #'markdown-mode "| a |\n|---|\n| 1 |\n\nB\n\nC"
+      (as-org)
       (spy-on 'require :and-call-through)
-      (prisma-diff)
-      (expect 'require :to-have-been-called-with 'prisma-diff)
-      (expect (with-current-buffer "*prisma-diff*" (buffer-string))
+      (as-org-diff)
+      (expect 'require :to-have-been-called-with 'as-org-diff)
+      (expect (with-current-buffer "*as-org-diff*" (buffer-string))
               :to-equal "Modified: 0 node(s)\nInserted: 0 node(s)\nDeleted:  0 node(s)\nUnchanged: 3 node(s)\n")
-      (prisma-fixture--at "B")
+      (as-org-fixture--at "B")
       (insert "B")
       (goto-char (point-max))
       (insert "\n\nD")
-      (prisma-diff)
-      (expect (with-current-buffer "*prisma-diff*" (buffer-string))
+      (as-org-diff)
+      (expect (with-current-buffer "*as-org-diff*" (buffer-string))
               :to-equal "Modified: 1 node(s)\nInserted: 1 node(s)\nDeleted:  0 node(s)\nUnchanged: 2 node(s)\n")))
 
   (it "names the formats, the source and the keys in the header line"
-    (prisma-fixture-with-source #'markdown-mode "a"
+    (as-org-fixture-with-source #'markdown-mode "a"
       (let ((name (buffer-name)))
-        (prisma-convert)
-        (expect (prisma-fixture--header)
-                :to-equal (format " Prisma: markdown -> org  [%s]  │ C-c C-c commit │ C-c C-k cancel"
+        (as-org)
+        (expect (as-org-fixture--header)
+                :to-equal (format " as-org: markdown -> org  [%s]  │ C-c C-c commit │ C-c C-k cancel"
                                   name))))
     (with-temp-buffer
-      (prisma-mirror-mode 1)
-      (expect (prisma-fixture--header)
-              :to-equal " Prisma: ? -> ?  │ C-c C-c commit │ C-c C-k cancel"))
-    (expect (prisma--key-for 'prisma-convert) :to-equal "???"))
+      (as-org-mirror-mode 1)
+      (expect (as-org-fixture--header)
+              :to-equal " as-org: ? -> ?  │ C-c C-c commit │ C-c C-k cancel"))
+    (expect (as-org--key-for 'as-org) :to-equal "???"))
 
   (it "leaves C-c C-p, the previous heading, to Org and markdown-mode"
     (dolist (mode '(org-mode markdown-mode))
       (with-temp-buffer
         (funcall mode)
         (let ((binding (key-binding (kbd "C-c C-p"))))
-          (prisma-mirror-mode 1)
+          (as-org-mirror-mode 1)
           (expect (key-binding (kbd "C-c C-p")) :to-be binding))))))
 
 ;; Local Variables:
 ;; read-symbol-shorthands: (("gen/" . "test-check-gen-") ("prop/" . "test-check-prop-") ("tc/" . "test-check-"))
 ;; End:
-;;; prisma-fixture-tests.el ends here
+;;; as-org-fixture-tests.el ends here

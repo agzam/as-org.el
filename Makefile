@@ -7,7 +7,7 @@ MELPAZOID ?= $(HOME)/GitHub/riscy/melpazoid/melpazoid/melpazoid.el
 JOBS ?= 4
 
 # The files that ship in the package.
-SRCS = prisma.el prisma-model.el prisma-diff.el prisma-md.el prisma-org.el prisma-yank.el
+SRCS = as-org.el as-org-model.el as-org-diff.el as-org-md.el as-org-org.el as-org-yank.el
 
 # -Q alone still writes eln-cache trampolines and other state under ~/.emacs.d.
 EMACS_Q = emacs -Q --batch --init-directory="$(SANDBOX_DIR)"
@@ -19,9 +19,9 @@ EMACS_BATCH = $(EMACS_Q) \
 	--eval "(add-to-list 'package-archives '(\"melpa\" . \"https://melpa.org/packages/\"))" \
 	--eval "(package-initialize)"
 
-E2E_TESTS = test/prisma-tests.el test/prisma-diff-tests.el test/prisma-org-tests.el \
-	test/prisma-md-tests.el test/prisma-text-diff-tests.el test/prisma-fixture-tests.el \
-	test/prisma-isolation-tests.el test/prisma-yank-tests.el
+E2E_TESTS = test/as-org-tests.el test/as-org-diff-tests.el test/as-org-org-tests.el \
+	test/as-org-md-tests.el test/as-org-text-diff-tests.el test/as-org-fixture-tests.el \
+	test/as-org-isolation-tests.el test/as-org-yank-tests.el
 
 # The Markdown parser needs the tree-sitter grammars; Doom keeps them here.
 TREESIT_PATH = --eval "(dolist (d '(\"$(HOME)/.emacs.d/.local/.cache/tree-sitter\" \"$(HOME)/.emacs.d/.local/cache/tree-sitter\" \"$(HOME)/.emacs.d/tree-sitter\")) (when (file-directory-p d) (push d treesit-extra-load-path)))"
@@ -62,11 +62,11 @@ deps: $(ELPA_DIR)
 test: $(ELPA_DIR)
 	$(EMACS_BATCH) --directory . --directory test \
 	--eval "(setq buttercup-stack-frame-style 'omit)" \
-	-l test/prisma-tests.el \
-	-l test/prisma-diff-tests.el \
-	-l test/prisma-org-tests.el \
-	-l test/prisma-text-diff-tests.el \
-	-l test/prisma-yank-tests.el \
+	-l test/as-org-tests.el \
+	-l test/as-org-diff-tests.el \
+	-l test/as-org-org-tests.el \
+	-l test/as-org-text-diff-tests.el \
+	-l test/as-org-yank-tests.el \
 	--funcall buttercup-run
 
 test-e2e: $(ELPA_DIR)
@@ -75,7 +75,7 @@ test-e2e: $(ELPA_DIR)
 	$(foreach f,$(E2E_TESTS),-l $(f)) \
 	--funcall buttercup-run
 
-# make mutate FILE=prisma-org.el DEFUNS='^prisma-org--parse-list$'
+# make mutate FILE=as-org-org.el DEFUNS='^as-org-org--parse-list$'
 # $(value DEFUNS) keeps the $ that anchors the regexp from make's expansion.
 mutate: $(ELPA_DIR)
 	$(EMACS_BATCH) --directory . --directory test $(TREESIT_PATH) \
@@ -87,7 +87,7 @@ mutate: $(ELPA_DIR)
 lint: $(ELPA_DIR)
 	$(EMACS_BATCH) --directory . \
 	--eval "(require 'package-lint)" \
-	--eval "(setq package-lint-main-file \"prisma.el\")" \
+	--eval "(setq package-lint-main-file \"as-org.el\")" \
 	-f package-lint-batch-and-exit $(SRCS)
 
 # With packages loaded, checkdoc also asks for quotes around the names of
@@ -107,17 +107,17 @@ melpazoid: $(ELPA_DIR)
 	exit 1; }
 	@ln -sfn "$(ELPA_DIR)" "$(SANDBOX_DIR)/elpa"
 	@stage=$$(mktemp -d) && cp $(SRCS) $$stage/ && \
-	out=$$(cd $$stage && PACKAGE_MAIN=prisma.el $(EMACS_BATCH) \
+	out=$$(cd $$stage && PACKAGE_MAIN=as-org.el $(EMACS_BATCH) \
 	--load="$(MELPAZOID)" 2>&1); \
 	rm -rf $$stage; \
 	if [ -n "$$out" ]; then echo "$$out"; exit 1; else echo "melpazoid: clean"; fi
 
 check-autoloads:
 	@echo "Generating and loading autoloads..."
-	rm -f prisma-autoloads.el
+	rm -f as-org-autoloads.el
 	$(EMACS_Q) \
-	--eval "(loaddefs-generate \"$(CURDIR)\" (expand-file-name \"prisma-autoloads.el\" \"$(CURDIR)\"))" \
-	--eval "(load (expand-file-name \"prisma-autoloads.el\" \"$(CURDIR)\") nil 'nomessage)"
+	--eval "(loaddefs-generate \"$(CURDIR)\" (expand-file-name \"as-org-autoloads.el\" \"$(CURDIR)\"))" \
+	--eval "(load (expand-file-name \"as-org-autoloads.el\" \"$(CURDIR)\") nil 'nomessage)"
 
 # The .elc files are removed afterwards: a check is not a build, and a
 # leftover .elc would shadow later edits of its .el.
@@ -135,5 +135,5 @@ compile: $(ELPA_DIR)
 
 clean:
 	@echo "Cleaning compiled files..."
-	rm -f *.elc test/*.elc prisma-autoloads.el
+	rm -f *.elc test/*.elc as-org-autoloads.el
 	rm -rf $(ELPA_DIR) $(SANDBOX_DIR)

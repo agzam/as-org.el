@@ -1,4 +1,4 @@
-;;; prisma.el --- Edit Markdown as Org and Org as Markdown -*- lexical-binding: t; -*-
+;;; as-org.el --- Edit Markdown as Org and Org as Markdown -*- lexical-binding: t; -*-
 ;;
 ;; Copyright (C) 2026 Ag Ibragimov
 ;;
@@ -8,7 +8,7 @@
 ;; Created: May 09, 2026
 ;; Version: 1.3.0
 ;; Keywords: text outlines convenience
-;; Homepage: https://github.com/agzam/prisma.el
+;; Homepage: https://github.com/agzam/as-org.el
 ;; Package-Requires: ((emacs "29.1"))
 ;;
 ;; SPDX-License-Identifier: GPL-3.0-or-later
@@ -18,71 +18,71 @@
 ;;; Commentary:
 
 ;; Edit a Markdown buffer in Org mode, or an Org buffer in Markdown.
-;; M-x prisma-convert opens the buffer, or the region, in the other
+;; M-x as-org opens the buffer, or the region, in the other
 ;; format.  C-c C-c there writes the edits back and leaves the rest of
-;; the source as it was.  `prisma-yank-mode' converts kills on paste.
+;; the source as it was.  `as-org-yank-mode' converts kills on paste.
 
 ;;; Code:
 
 (require 'cl-lib)
-(require 'prisma-model)
+(require 'as-org-model)
 
-(defgroup prisma nil
+(defgroup as-org nil
   "Edit Markdown as Org and Org as Markdown."
   :group 'tools
-  :prefix "prisma-")
+  :prefix "as-org-")
 
 ;; The parsers and renderers load on first use.
-(declare-function prisma-md-parse "prisma-md")
-(declare-function prisma-md-render "prisma-md")
-(declare-function prisma-org-parse "prisma-org")
-(declare-function prisma-org-render "prisma-org")
-(declare-function prisma-diff-ast "prisma-diff")
-(declare-function prisma-md--render-node "prisma-md")
-(declare-function prisma-org--render-node "prisma-org")
+(declare-function as-org-md-parse "as-org-md")
+(declare-function as-org-md-render "as-org-md")
+(declare-function as-org-org-parse "as-org-org")
+(declare-function as-org-org-render "as-org-org")
+(declare-function as-org-diff-ast "as-org-diff")
+(declare-function as-org-md--render-node "as-org-md")
+(declare-function as-org-org--render-node "as-org-org")
 
 ;;;; Internal variables
 
-(defvar-local prisma--source-buffer nil
+(defvar-local as-org--source-buffer nil
   "Reference to the source buffer in a mirror buffer.")
 
-(defvar-local prisma--source-ast nil
+(defvar-local as-org--source-ast nil
   "AST from the initial parse of the source buffer.")
 
-(defvar-local prisma--source-format nil
+(defvar-local as-org--source-format nil
   "Format symbol of the source buffer (e.g. `markdown').")
 
-(defvar-local prisma--target-format nil
+(defvar-local as-org--target-format nil
   "Format symbol of the mirror buffer (e.g. `org').")
 
-(defvar-local prisma--source-tick nil
+(defvar-local as-org--source-tick nil
   "Source buffer `buffer-modified-tick' at conversion time.")
 
-(defvar-local prisma--source-text nil
+(defvar-local as-org--source-text nil
   "Original source text at conversion time.")
 
-(defvar-local prisma--mirror-text nil
+(defvar-local as-org--mirror-text nil
   "Original rendered mirror text, for diffing on commit.")
 
-(defvar-local prisma--render-map nil
+(defvar-local as-org--render-map nil
   "List of (NODE-INDEX SOURCE-NODE MIRROR-START MIRROR-END).
 Maps each top-level source node to its range in the mirror text.")
 
-(defvar-local prisma--region-bounds nil
+(defvar-local as-org--region-bounds nil
   "When non-nil, (START . END) buffer positions of the converted region.
 Nil means the entire buffer was converted.")
 
-(defvar-local prisma--source-texts nil
+(defvar-local as-org--source-texts nil
   "Vector of original source text per top-level node.
 Indexed by render-map node index.")
 
-(defvar-local prisma--mirror-texts nil
+(defvar-local as-org--mirror-texts nil
   "Vector of original mirror text per top-level node.
 Indexed by render-map node index.")
 
 ;;;; Format detection
 
-(defun prisma--detect-source-format (&optional buffer)
+(defun as-org--detect-source-format (&optional buffer)
   "Detect the source format of BUFFER (or current buffer)."
   (with-current-buffer (or buffer (current-buffer))
     (cond
@@ -90,14 +90,14 @@ Indexed by render-map node index.")
      ((derived-mode-p 'org-mode) 'org)
      (t nil))))
 
-(defun prisma--target-for-source (source-format)
+(defun as-org--target-for-source (source-format)
   "Return default target format for SOURCE-FORMAT."
   (pcase source-format
     ('markdown 'org)
     ('org 'markdown)
     (_ nil)))
 
-(defun prisma--major-mode-for-format (format)
+(defun as-org--major-mode-for-format (format)
   "Return the major mode function for FORMAT.
 Markdown falls back to `text-mode' when `markdown-mode' is not installed."
   (pcase format
@@ -107,37 +107,37 @@ Markdown falls back to `text-mode' when `markdown-mode' is not installed."
 
 ;;;; Public API
 
-(defun prisma-parse (format text)
+(defun as-org-parse (format text)
   "Parse TEXT, written in FORMAT, into a document tree.
 FORMAT is `markdown' or `org'.  The tree is made of the nodes of
-prisma-model.el."
+as-org-model.el."
   (pcase format
     ('markdown
-     (require 'prisma-md)
-     (prisma-md-parse text))
+     (require 'as-org-md)
+     (as-org-md-parse text))
     ('org
-     (require 'prisma-org)
-     (prisma-org-parse text))
-    (_ (error "Prisma: unsupported parse format: %s" format))))
+     (require 'as-org-org)
+     (as-org-org-parse text))
+    (_ (error "Unsupported parse format: %s" format))))
 
-(defun prisma-render (format ast)
+(defun as-org-render (format ast)
   "Return the text of the document tree AST, written in FORMAT.
 FORMAT is `markdown' or `org'."
   (pcase format
     ('org
-     (require 'prisma-org)
-     (prisma-org-render ast))
+     (require 'as-org-org)
+     (as-org-org-render ast))
     ('markdown
-     (require 'prisma-md)
-     (prisma-md-render ast))
-    (_ (error "Prisma: unsupported render format: %s" format))))
+     (require 'as-org-md)
+     (as-org-md-render ast))
+    (_ (error "Unsupported render format: %s" format))))
 
 ;;;; Render with map
 
-(defun prisma-render-with-map (format ast)
+(defun as-org-render-with-map (format ast)
   "Render AST to FORMAT, return (RENDERED-TEXT . RENDER-MAP).
 RENDER-MAP is a list of (INDEX SOURCE-NODE MIRROR-START MIRROR-END)."
-  (let ((children (prisma-model-children ast))
+  (let ((children (as-org-model-children ast))
         (pos 0)
         (parts nil)
         (render-map nil)
@@ -148,7 +148,7 @@ RENDER-MAP is a list of (INDEX SOURCE-NODE MIRROR-START MIRROR-END)."
         (unless (string-suffix-p "\n\n" (car parts))
           (push "\n\n" parts)
           (setq pos (+ pos 2))))
-      (let* ((rendered (prisma-render-node format node))
+      (let* ((rendered (as-org-render-node format node))
              (len (length rendered))
              (start pos)
              (end (+ pos len)))
@@ -159,43 +159,43 @@ RENDER-MAP is a list of (INDEX SOURCE-NODE MIRROR-START MIRROR-END)."
     (cons (apply #'concat (nreverse parts))
           (nreverse render-map))))
 
-(defun prisma-render-node (format node)
+(defun as-org-render-node (format node)
   "Render a single NODE to FORMAT string."
   (pcase format
     ('org
-     (require 'prisma-org)
-     (prisma-org--render-node node))
+     (require 'as-org-org)
+     (as-org-org--render-node node))
     ('markdown
-     (require 'prisma-md)
-     (prisma-md--render-node node))
-    (_ (error "Prisma: unsupported render format: %s" format))))
+     (require 'as-org-md)
+     (as-org-md--render-node node))
+    (_ (error "Unsupported render format: %s" format))))
 
 ;;;; Commit
 
-(defun prisma--scan-property-intervals ()
-  "Scan current buffer for `prisma-node-idx' property intervals.
+(defun as-org--scan-property-intervals ()
+  "Scan current buffer for `as-org-node-idx' property intervals.
 Return list of (BUF-START BUF-END NODE-IDX-OR-NIL)."
   (cl-loop with pos = (point-min)
            while (< pos (point-max))
            for next = (or (next-single-property-change
-                           pos 'prisma-node-idx)
+                           pos 'as-org-node-idx)
                           (point-max))
            collect (list pos next
-                         (get-text-property pos 'prisma-node-idx))
+                         (get-text-property pos 'as-org-node-idx))
            do (setq pos next)))
 
-(defun prisma--node-indices (node segments)
+(defun as-org--node-indices (node segments)
   "Return the node indices of the SEGMENTS that overlap the text of NODE."
-  (when-let* ((ns (prisma-model-start node))
-              (ne (prisma-model-end node)))
+  (when-let* ((ns (as-org-model-start node))
+              (ne (as-org-model-end node)))
     ;; String positions are buffer positions minus one.
     (seq-uniq (seq-keep (pcase-lambda (`(,ss ,se ,si))
                           (and si (< ss (1+ ne)) (< (1+ ns) se) si))
                         segments))))
 
-(defun prisma--match-nodes (new-children segments &optional num-old-nodes)
+(defun as-org--match-nodes (new-children segments &optional num-old-nodes)
   "Return a vector with the old node index of each of NEW-CHILDREN, or nil.
-SEGMENTS are the intervals of `prisma--scan-property-intervals'.  When
+SEGMENTS are the intervals of `as-org--scan-property-intervals'.  When
 NUM-OLD-NODES equals the count of NEW-CHILDREN, unmatched nodes take the
 unclaimed old indices in order, if the result keeps increasing."
   (let* ((n (length new-children))
@@ -205,7 +205,7 @@ unclaimed old indices in order, if the result keeps increasing."
     (cl-loop
      for node in new-children
      for i from 0
-     do (pcase (prisma--node-indices node segments)
+     do (pcase (as-org--node-indices node segments)
           (`(,idx) (aset matches i idx))))
     ;; Phase 2: resolve conflicts (multiple new nodes claiming same old)
     (cl-loop
@@ -251,14 +251,14 @@ unclaimed old indices in order, if the result keeps increasing."
                   (setq matches candidate))))))))
     matches))
 
-(defun prisma--same-structure-p (matches num-old-nodes)
+(defun as-org--same-structure-p (matches num-old-nodes)
   "Return t when MATCHES pairs each of NUM-OLD-NODES nodes with itself.
 That is, the edits kept the number and the order of the top-level nodes."
   (and (= (length matches) num-old-nodes)
        (cl-loop for i from 0 below num-old-nodes
                 always (eql (aref matches i) i))))
 
-(defun prisma--patchable-p (matches num-old-nodes
+(defun as-org--patchable-p (matches num-old-nodes
                                        new-children new-mirror mirror-texts
                                        segments)
   "Return t when patching the source in place would lose no edit.
@@ -268,7 +268,7 @@ SEGMENTS and whose text in NEW-MIRROR equals its text in MIRROR-TEXTS."
   (let* ((keys (cl-loop for node in new-children
                         for i from 0
                         collect (or (aref matches i)
-                                    (pcase (prisma--node-indices node segments)
+                                    (pcase (as-org--node-indices node segments)
                                       (`(,idx) (list idx))))))
          (olds (mapcar (lambda (key) (if (consp key) (car key) key)) keys)))
     (and (seq-every-p #'identity keys)
@@ -281,17 +281,17 @@ SEGMENTS and whose text in NEW-MIRROR equals its text in MIRROR-TEXTS."
               (or (equal own (list idx))
                   ;; The parser split the old node, but its text is unchanged.
                   (and (seq-every-p #'consp own)
-                       (equal (string-trim (prisma--run-text idx segments new-mirror))
+                       (equal (string-trim (as-org--run-text idx segments new-mirror))
                               (string-trim (aref mirror-texts idx)))))))
           (seq-uniq olds)))))
 
-(defun prisma--run-text (idx segments mirror)
+(defun as-org--run-text (idx segments mirror)
   "Return the text of MIRROR that the SEGMENTS of node index IDX cover."
   (mapconcat (pcase-lambda (`(,ss ,se ,si))
                (if (eql si idx) (substring mirror (1- ss) (1- se)) ""))
              segments ""))
 
-(defun prisma--patch-in-place
+(defun as-org--patch-in-place
     (source-text render-map matches new-children new-mirror
      mirror-texts source-fmt target-fmt)
   "Return SOURCE-TEXT with the edited nodes rewritten in place.
@@ -303,18 +303,18 @@ converts from TARGET-FMT to SOURCE-FMT; the rest of the text stays."
      for node in new-children
      for i from 0
      do (when-let* ((old-idx (aref matches i))
-                    (ns (prisma-model-start node))
-                    (ne (prisma-model-end node))
+                    (ns (as-org-model-start node))
+                    (ne (as-org-model-end node))
                     (cur-text (substring new-mirror ns ne)))
           (unless (string= cur-text (aref mirror-texts old-idx))
             (let* ((entry (nth old-idx render-map))
                    (src-node (nth 1 entry))
-                   (src-start (prisma-model-start src-node))
-                   (src-end (prisma-model-end src-node))
+                   (src-start (as-org-model-start src-node))
+                   (src-end (as-org-model-end src-node))
                    (orig-slice (substring source-text src-start src-end))
-                   (rendered (prisma-render
+                   (rendered (as-org-render
                               source-fmt
-                              (prisma-parse target-fmt cur-text)))
+                              (as-org-parse target-fmt cur-text)))
                    ;; Keep the trailing newlines of the original
                    (orig-trail (if (string-match "\n+\\'" orig-slice)
                                    (match-string 0 orig-slice)
@@ -340,7 +340,7 @@ converts from TARGET-FMT to SOURCE-FMT; the rest of the text stays."
                                (substring result e)))))
       result)))
 
-(defun prisma--build-unified-replacement
+(defun as-org--build-unified-replacement
     (new-children mirror-text matches
      source-texts mirror-texts source-fmt target-fmt
      &optional source-text render-map)
@@ -352,8 +352,8 @@ and RENDER-MAP, unchanged neighbors keep the gap they had."
     (cl-loop
      for node in new-children
      for i from 0
-     do (let* ((ns (prisma-model-start node))
-               (ne (prisma-model-end node))
+     do (let* ((ns (as-org-model-start node))
+               (ne (as-org-model-end node))
                (cur-text (substring mirror-text ns ne))
                (old-idx (aref matches i))
                (part
@@ -363,7 +363,7 @@ and RENDER-MAP, unchanged neighbors keep the gap they had."
                     ;; Unchanged node: its original source text
                     (aref source-texts old-idx)
                   ;; Changed or new node: converted back to the source format
-                  (prisma-render source-fmt (prisma-parse target-fmt cur-text)))))
+                  (as-org-render source-fmt (as-org-parse target-fmt cur-text)))))
           (push part parts)))
     (setq parts (nreverse parts))
     ;; Source nodes by index, for the gaps between blocks
@@ -393,20 +393,20 @@ and RENDER-MAP, unchanged neighbors keep the gap they had."
                              (= next-idx (1+ cur-idx))
                              (aref src-nodes cur-idx)
                              (aref src-nodes next-idx))
-                        (let* ((end-cur (prisma-model-end
+                        (let* ((end-cur (as-org-model-end
                                          (aref src-nodes cur-idx)))
-                               (start-next (prisma-model-start
+                               (start-next (as-org-model-start
                                             (aref src-nodes next-idx)))
                                ;; The parts lost their trailing newlines, so
                                ;; the separator starts where the text ends.
                                (src-cur-text
                                 (substring source-text
-                                           (prisma-model-start
+                                           (as-org-model-start
                                             (aref src-nodes cur-idx))
                                            end-cur))
                                (content-end
                                 (if (string-match "\n+\\'" src-cur-text)
-                                    (+ (prisma-model-start
+                                    (+ (as-org-model-start
                                         (aref src-nodes cur-idx))
                                        (match-beginning 0))
                                   end-cur)))
@@ -423,31 +423,31 @@ and RENDER-MAP, unchanged neighbors keep the gap they had."
 
 ;;;; Cursor position mapping
 
-(defun prisma--find-node-at-pos (pos children)
+(defun as-org--find-node-at-pos (pos children)
   "Find the top-level node in CHILDREN whose range covers POS.
 Return (INDEX . NODE) or nil."
   (cl-loop for node in children
            for i from 0
-           when (and (prisma-model-start node)
-                     (prisma-model-end node)
-                     (<= (prisma-model-start node) pos)
-                     (< pos (prisma-model-end node)))
+           when (and (as-org-model-start node)
+                     (as-org-model-end node)
+                     (<= (as-org-model-start node) pos)
+                     (< pos (as-org-model-end node)))
            return (cons i node)))
 
-(defun prisma--map-position (pos source-children target-children)
+(defun as-org--map-position (pos source-children target-children)
   "Map cursor POS from source coordinate space to target.
 Finds which node in SOURCE-CHILDREN contains POS, looks up the
 corresponding node in TARGET-CHILDREN by index, and computes
 a proportional offset within that node."
-  (if-let* ((match (prisma--find-node-at-pos pos source-children))
+  (if-let* ((match (as-org--find-node-at-pos pos source-children))
             (idx (car match))
             (src-node (cdr match))
             (tgt-node (nth idx target-children))
-            (src-start (prisma-model-start src-node))
-            (src-end (prisma-model-end src-node))
+            (src-start (as-org-model-start src-node))
+            (src-end (as-org-model-end src-node))
             (src-span (max 1 (- src-end src-start)))
-            (tgt-start (prisma-model-start tgt-node))
-            (tgt-end (prisma-model-end tgt-node))
+            (tgt-start (as-org-model-start tgt-node))
+            (tgt-end (as-org-model-end tgt-node))
             (tgt-span (- tgt-end tgt-start))
             (ratio (/ (float (- pos src-start)) src-span)))
       (+ tgt-start (round (* ratio tgt-span)))
@@ -455,8 +455,8 @@ a proportional offset within that node."
     (if (and source-children target-children)
         (let* ((src-last (car (last source-children)))
                (tgt-last (car (last target-children)))
-               (src-total (or (prisma-model-end src-last) 1))
-               (tgt-total (or (prisma-model-end tgt-last) 1)))
+               (src-total (or (as-org-model-end src-last) 1))
+               (tgt-total (or (as-org-model-end tgt-last) 1)))
           (min tgt-total
                (round (* (/ (float pos) (max 1 src-total)) tgt-total))))
       (min pos 1))))
@@ -464,37 +464,37 @@ a proportional offset within that node."
 ;;;; Interactive commands
 
 ;;;###autoload
-(defun prisma-convert (&optional target-format)
+(defun as-org (&optional target-format)
   "Open the current buffer, or the active region, in a mirror buffer.
 The mirror holds the text in TARGET-FORMAT, by default the other format:
 Org for Markdown, Markdown for Org.  Edit it there, then commit with
-\\<prisma-mirror-mode-map>\\[prisma-commit] or cancel with \\[prisma-cancel]."
+\\<as-org-mirror-mode-map>\\[as-org-commit] or cancel with \\[as-org-cancel]."
   (interactive)
   (let* ((source-buf (current-buffer))
-         (source-fmt (or (prisma--detect-source-format)
-                         (error "Prisma: this buffer is neither Markdown nor Org")))
+         (source-fmt (or (as-org--detect-source-format)
+                         (error "This buffer is neither Markdown nor Org")))
          (target-fmt (or target-format
-                         (prisma--target-for-source source-fmt)
-                         (error "Prisma: no target for %s" source-fmt)))
+                         (as-org--target-for-source source-fmt)
+                         (error "No target for %s" source-fmt)))
          (region-active (use-region-p))
          (region-beg (when region-active (region-beginning)))
          (region-end (when region-active (region-end)))
          (source-text (if region-active
                           (buffer-substring-no-properties region-beg region-end)
                         (buffer-substring-no-properties (point-min) (point-max))))
-         (source-ast (prisma-parse source-fmt source-text))
-         (mirror-name (format "*prisma:%s:%s*"
+         (source-ast (as-org-parse source-fmt source-text))
+         (mirror-name (format "*as-org:%s:%s*"
                               (buffer-name source-buf) target-fmt))
          (mirror-buf (get-buffer-create mirror-name))
          (source-tick (buffer-modified-tick source-buf)))
     (let* ((source-pos (- (point) (if region-active region-beg 1)))
-           (win-offset (prisma--window-line))
-           (render-result (prisma-render-with-map target-fmt source-ast))
+           (win-offset (as-org--window-line))
+           (render-result (as-org-render-with-map target-fmt source-ast))
            (rendered (car render-result))
            (render-map (cdr render-result))
-           (target-pos (prisma--map-position
+           (target-pos (as-org--map-position
                         source-pos
-                        (prisma-model-children source-ast)
+                        (as-org-model-children source-ast)
                         ;; Stand-in nodes that only hold mirror positions
                         (mapcar (lambda (entry)
                                   (list :type 'mirror-pos
@@ -514,75 +514,75 @@ Org for Markdown, Markdown for Org.  Edit it there, then commit with
                   (mend (nth 3 entry)))
               (when (< mstart mend)
                 (put-text-property (1+ mstart) (1+ mend)
-                                   'prisma-node-idx idx)))))
-        (funcall (prisma--major-mode-for-format target-fmt))
-        (setq prisma--source-buffer source-buf
-              prisma--source-ast source-ast
-              prisma--source-format source-fmt
-              prisma--target-format target-fmt
-              prisma--source-tick source-tick
-              prisma--source-text source-text
-              prisma--mirror-text rendered
-              prisma--render-map render-map
-              prisma--region-bounds
+                                   'as-org-node-idx idx)))))
+        (funcall (as-org--major-mode-for-format target-fmt))
+        (setq as-org--source-buffer source-buf
+              as-org--source-ast source-ast
+              as-org--source-format source-fmt
+              as-org--target-format target-fmt
+              as-org--source-tick source-tick
+              as-org--source-text source-text
+              as-org--mirror-text rendered
+              as-org--render-map render-map
+              as-org--region-bounds
               (when region-active (cons region-beg region-end))
-              prisma--source-texts
+              as-org--source-texts
               (vconcat
                (mapcar (lambda (entry)
                          (let ((sn (nth 1 entry)))
                            (substring source-text
-                                      (prisma-model-start sn)
-                                      (prisma-model-end sn))))
+                                      (as-org-model-start sn)
+                                      (as-org-model-end sn))))
                        render-map))
-              prisma--mirror-texts
+              as-org--mirror-texts
               (vconcat
                (mapcar (lambda (entry)
                          (substring rendered (nth 2 entry) (nth 3 entry)))
                        render-map)))
-        (prisma-mirror-mode 1)
+        (as-org-mirror-mode 1)
         (set-buffer-modified-p nil))
       (switch-to-buffer mirror-buf)
       (goto-char (min (1+ target-pos) (point-max)))
       (when win-offset (recenter win-offset)))
     mirror-buf))
 
-(defvar prisma-mirror-mode)            ; defined by define-minor-mode below
+(defvar as-org-mirror-mode)            ; defined by define-minor-mode below
 
-(defvar prisma--skip-kill-confirm nil
+(defvar as-org--skip-kill-confirm nil
   "When non-nil, skip `kill-buffer' confirmation in mirror mode.")
 
-(defun prisma-commit ()
+(defun as-org-commit ()
   "Write the edits of this mirror buffer back to its source buffer.
 Only the blocks you changed are rewritten in the source; the rest of it
 stays as it was.  Then kill the mirror and go back to the source."
   (interactive)
-  (unless prisma-mirror-mode
-    (error "Prisma: not in a mirror buffer"))
-  (let* ((source-buf prisma--source-buffer)
-         (source-ast prisma--source-ast)
-         (source-fmt prisma--source-format)
-         (target-fmt prisma--target-format)
-         (source-text prisma--source-text)
-         (source-tick prisma--source-tick)
-         (old-mirror prisma--mirror-text)
-         (render-map prisma--render-map)
-         (source-texts prisma--source-texts)
-         (mirror-texts prisma--mirror-texts)
-         (region-bounds prisma--region-bounds)
+  (unless as-org-mirror-mode
+    (error "Not in an as-org mirror buffer"))
+  (let* ((source-buf as-org--source-buffer)
+         (source-ast as-org--source-ast)
+         (source-fmt as-org--source-format)
+         (target-fmt as-org--target-format)
+         (source-text as-org--source-text)
+         (source-tick as-org--source-tick)
+         (old-mirror as-org--mirror-text)
+         (render-map as-org--render-map)
+         (source-texts as-org--source-texts)
+         (mirror-texts as-org--mirror-texts)
+         (region-bounds as-org--region-bounds)
          (mirror-pos (1- (point)))
-         (win-offset (prisma--window-line))
+         (win-offset (as-org--window-line))
          (new-mirror (buffer-substring-no-properties
                       (point-min) (point-max)))
-         (target-pos (prisma--map-position
+         (target-pos (as-org--map-position
                       mirror-pos
                       (mapcar (lambda (entry)
                                 (list :type 'mirror-pos
                                       :start (nth 2 entry)
                                       :end (nth 3 entry)))
                               render-map)
-                      (prisma-model-children source-ast))))
+                      (as-org-model-children source-ast))))
     (unless (buffer-live-p source-buf)
-      (error "Prisma: source buffer no longer exists"))
+      (error "Source buffer no longer exists"))
     (when (and source-tick
                (/= source-tick (buffer-modified-tick source-buf)))
       (unless (yes-or-no-p
@@ -591,30 +591,30 @@ stays as it was.  Then kill the mirror and go back to the source."
     (if (string= old-mirror new-mirror)
         ;; No changes: return to source
         (progn
-          (let ((prisma--skip-kill-confirm t))
+          (let ((as-org--skip-kill-confirm t))
             (kill-buffer (current-buffer)))
           (switch-to-buffer source-buf)
-          (goto-char (prisma--source-point target-pos region-bounds))
+          (goto-char (as-org--source-point target-pos region-bounds))
           (when win-offset (recenter win-offset))
-          (message "prisma: no changes to commit"))
+          (message "as-org: no changes to commit"))
       ;; Parse the mirror again, match its nodes to the source nodes, rebuild
-      (let* ((segments (prisma--scan-property-intervals))
-             (new-ast (prisma-parse target-fmt new-mirror))
-             (new-children (prisma-model-children new-ast))
-             (matches (prisma--match-nodes
+      (let* ((segments (as-org--scan-property-intervals))
+             (new-ast (as-org-parse target-fmt new-mirror))
+             (new-children (as-org-model-children new-ast))
+             (matches (as-org--match-nodes
                        new-children segments (length mirror-texts)))
-             (same-structure (or (prisma--same-structure-p
+             (same-structure (or (as-org--same-structure-p
                                   matches (length mirror-texts))
-                                 (prisma--patchable-p
+                                 (as-org--patchable-p
                                   matches (length mirror-texts)
                                   new-children new-mirror mirror-texts
                                   segments)))
              (patched (if same-structure
-                          (prisma--patch-in-place
+                          (as-org--patch-in-place
                            source-text render-map matches
                            new-children new-mirror
                            mirror-texts source-fmt target-fmt)
-                        (prisma--build-unified-replacement
+                        (as-org--build-unified-replacement
                          new-children new-mirror matches
                          source-texts mirror-texts
                          source-fmt target-fmt
@@ -627,14 +627,14 @@ stays as it was.  Then kill the mirror and go back to the source."
                count (or (null old-idx)
                          (>= old-idx (length mirror-texts))
                          (not (string= (substring new-mirror
-                                                  (prisma-model-start node)
-                                                  (prisma-model-end node))
+                                                  (as-org-model-start node)
+                                                  (as-org-model-end node))
                                        (aref mirror-texts old-idx)))))))
         ;; A rebuild that gives back the source unchanged has lost the edits.
         ;; A patch in place may, when only blank lines between blocks changed.
         (when (and (not same-structure)
                    (string= patched source-text))
-          (error "Prisma: edits detected in mirror but patch produced \
+          (error "Edits detected in mirror but patch produced \
 no source changes.  Mirror preserved - your edits are safe.  \
 Please report this as a bug"))
         (with-current-buffer source-buf
@@ -646,69 +646,69 @@ Please report this as a bug"))
                   (insert patched))
               (erase-buffer)
               (insert patched))))
-        (let ((prisma--skip-kill-confirm t))
+        (let ((as-org--skip-kill-confirm t))
           (kill-buffer (current-buffer)))
         (switch-to-buffer source-buf)
-        (goto-char (prisma--source-point target-pos region-bounds))
+        (goto-char (as-org--source-point target-pos region-bounds))
         (when win-offset (recenter win-offset))
-        (message "prisma: committed %d change(s)" nchanged)))))
+        (message "as-org: committed %d change(s)" nchanged)))))
 
-(defun prisma-cancel ()
+(defun as-org-cancel ()
   "Kill this mirror buffer and go back to its source, unchanged."
   (interactive)
-  (unless prisma-mirror-mode
-    (error "Prisma: not in a mirror buffer"))
+  (unless as-org-mirror-mode
+    (error "Not in an as-org mirror buffer"))
   (when (and (buffer-modified-p)
              (not (yes-or-no-p "Mirror buffer has unsaved changes.  Cancel anyway? ")))
     (user-error "Cancel aborted"))
-  (let* ((source-buf prisma--source-buffer)
-         (source-ast prisma--source-ast)
-         (target-fmt prisma--target-format)
-         (region-bounds prisma--region-bounds)
+  (let* ((source-buf as-org--source-buffer)
+         (source-ast as-org--source-ast)
+         (target-fmt as-org--target-format)
+         (region-bounds as-org--region-bounds)
          (mirror-pos (1- (point)))
-         (win-offset (prisma--window-line))
+         (win-offset (as-org--window-line))
          (mirror-text (buffer-substring-no-properties
                        (point-min) (point-max)))
-         (mirror-ast (prisma-parse target-fmt mirror-text))
-         (target-pos (prisma--map-position
+         (mirror-ast (as-org-parse target-fmt mirror-text))
+         (target-pos (as-org--map-position
                       mirror-pos
-                      (prisma-model-children mirror-ast)
-                      (prisma-model-children source-ast)))
-         (prisma--skip-kill-confirm t))
+                      (as-org-model-children mirror-ast)
+                      (as-org-model-children source-ast)))
+         (as-org--skip-kill-confirm t))
     (kill-buffer (current-buffer))
     (when (buffer-live-p source-buf)
       (switch-to-buffer source-buf)
-      (goto-char (prisma--source-point target-pos region-bounds))
+      (goto-char (as-org--source-point target-pos region-bounds))
       (when win-offset (recenter win-offset)))
-    (message "prisma: conversion cancelled")))
+    (message "as-org: conversion cancelled")))
 
-(defun prisma--window-line ()
+(defun as-org--window-line ()
   "Return the line of point counted from the top of the window, or nil.
 Nil when the selected window does not show the current buffer."
   (when (eq (window-buffer) (current-buffer))
     (count-lines (window-start) (line-beginning-position))))
 
-(defun prisma--source-point (pos region-bounds)
+(defun as-org--source-point (pos region-bounds)
   "Return the source buffer position of POS, an offset in the converted text.
 REGION-BOUNDS, when non-nil, holds the start of the converted region."
   (min (+ pos (if region-bounds (car region-bounds) 1))
        (point-max)))
 
-(defun prisma-diff ()
+(defun as-org-diff ()
   "Show how many blocks of the mirror changed since the conversion."
   (interactive)
-  (unless prisma-mirror-mode
-    (error "Prisma: not in a mirror buffer"))
-  (let* ((target-fmt prisma--target-format)
+  (unless as-org-mirror-mode
+    (error "Not in an as-org mirror buffer"))
+  (let* ((target-fmt as-org--target-format)
          (mirror-text (buffer-substring-no-properties
                        (point-min) (point-max)))
          ;; Both texts parse in one format: the Markdown and the Org parser
          ;; can read the same block into nodes with different props.
          (diff (progn
-                 (require 'prisma-diff)
-                 (prisma-diff-ast (prisma-parse target-fmt prisma--mirror-text)
-                                  (prisma-parse target-fmt mirror-text)))))
-    (with-output-to-temp-buffer "*prisma-diff*"
+                 (require 'as-org-diff)
+                 (as-org-diff-ast (as-org-parse target-fmt as-org--mirror-text)
+                                  (as-org-parse target-fmt mirror-text)))))
+    (with-output-to-temp-buffer "*as-org-diff*"
       (princ (format "Modified: %d node(s)\n" (length (plist-get diff :modified))))
       (princ (format "Inserted: %d node(s)\n" (length (plist-get diff :inserted))))
       (princ (format "Deleted:  %d node(s)\n" (length (plist-get diff :deleted))))
@@ -716,60 +716,60 @@ REGION-BOUNDS, when non-nil, holds the start of the converted region."
 
 ;;;; Mirror minor mode
 
-(defvar prisma-mirror-mode-map
+(defvar as-org-mirror-mode-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "C-c C-c") #'prisma-commit)
-    (define-key map (kbd "C-c C-k") #'prisma-cancel)
+    (define-key map (kbd "C-c C-c") #'as-org-commit)
+    (define-key map (kbd "C-c C-k") #'as-org-cancel)
     map)
-  "Keymap for `prisma-mirror-mode'.")
+  "Keymap for `as-org-mirror-mode'.")
 
-(define-minor-mode prisma-mirror-mode
-  "Minor mode of the mirror buffers that `prisma-convert' opens.
+(define-minor-mode as-org-mirror-mode
+  "Minor mode of the mirror buffers that `as-org' opens.
 
-\\{prisma-mirror-mode-map}"
-  :lighter " Prisma"
-  :keymap prisma-mirror-mode-map
-  (if prisma-mirror-mode
+\\{as-org-mirror-mode-map}"
+  :lighter " as-org"
+  :keymap as-org-mirror-mode-map
+  (if as-org-mirror-mode
       (progn
         (add-hook 'kill-buffer-query-functions
-                  #'prisma--kill-buffer-query nil t)
-        (prisma--set-header-line))
+                  #'as-org--kill-buffer-query nil t)
+        (as-org--set-header-line))
     (remove-hook 'kill-buffer-query-functions
-                 #'prisma--kill-buffer-query t)
+                 #'as-org--kill-buffer-query t)
     (setq header-line-format nil)))
 
-(defun prisma--key-for (cmd)
+(defun as-org--key-for (cmd)
   "Return a human-readable key string for CMD in the mirror mode map."
-  (if-let* ((key (where-is-internal cmd prisma-mirror-mode-map t)))
+  (if-let* ((key (where-is-internal cmd as-org-mirror-mode-map t)))
       (key-description key)
     "???"))
 
-(defun prisma--set-header-line ()
+(defun as-org--set-header-line ()
   "Set `header-line-format' showing source info and keybindings."
   (setq header-line-format
         (list
-         (propertize (format " Prisma: %s -> %s "
-                             (or prisma--source-format "?")
-                             (or prisma--target-format "?"))
+         (propertize (format " as-org: %s -> %s "
+                             (or as-org--source-format "?")
+                             (or as-org--target-format "?"))
                      'face 'font-lock-function-name-face)
-         (when prisma--source-buffer
+         (when as-org--source-buffer
            (propertize (format " [%s] "
-                               (buffer-name prisma--source-buffer))
+                               (buffer-name as-org--source-buffer))
                        'face 'font-lock-string-face))
-         (when prisma--region-bounds
+         (when as-org--region-bounds
            (propertize " [region] " 'face 'warning))
          (propertize " │ " 'face 'shadow)
-         (propertize (prisma--key-for #'prisma-commit) 'face 'success)
+         (propertize (as-org--key-for #'as-org-commit) 'face 'success)
          (propertize " commit " 'face 'shadow)
          (propertize "│ " 'face 'shadow)
-         (propertize (prisma--key-for #'prisma-cancel) 'face 'error)
+         (propertize (as-org--key-for #'as-org-cancel) 'face 'error)
          (propertize " cancel" 'face 'shadow))))
 
-(defun prisma--kill-buffer-query ()
+(defun as-org--kill-buffer-query ()
   "Warn before killing a modified mirror buffer."
-  (or prisma--skip-kill-confirm
+  (or as-org--skip-kill-confirm
       (not (buffer-modified-p))
       (yes-or-no-p "Mirror buffer has uncommitted changes.  Kill anyway? ")))
 
-(provide 'prisma)
-;;; prisma.el ends here
+(provide 'as-org)
+;;; as-org.el ends here
