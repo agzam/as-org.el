@@ -1,7 +1,24 @@
 #+TITLE: as-org.el
 [[https://github.com/agzam/as-org.el/actions/workflows/run-tests.yml][https://github.com/agzam/as-org.el/actions/workflows/run-tests.yml/badge.svg]]
 
-Edit a Markdown buffer in Org mode, or an Org buffer in Markdown mode, then write the edits back. as-org rewrites only the blocks you changed and leaves the rest of the original as it was.
+Same content, different spectrum.
+
+* Status: no longer strictly experimental
+Until very recently I considered this unit to remain somewhat experimental, and I'd still suggest to apply caution when editing large and important documents; The nature of structural diffing is a fundamentally difficult problem to solve deterministically and predictably - changing just a single character in one place, and then inducing automatic conversion to a different format inevitably may lead to unwanted changes someplace else in the document. Org-mode files are innately of a tree structure, while Markdown never imposes any structure at all. In addition, there are many different flavors and conventions around Markdown. If you ever notice weird and undesired behavior, please consider filing a bug, comprehensive as you can possibly describe it.
+
+* Seamless conversion and editing
+
+Open a Markdown file, run =as-org=, and you're editing in Org mode. Rearrange headings with =org-metaup=, restructure lists, refactor content - use the full power of Org. When done, =C-c C-c= commits your changes back. The source Markdown updates surgically: only the regions you touched change, everything else stays byte-identical.
+
+Works the other way too - convert Org to Markdown when you need GitHub-flavored output.
+
+Currently supported: Markdown (GFM) <-> Org
+
+* How it works
+
+as-org builds a render map during conversion that tracks which source AST node produced which region of mirror text. On commit, it text-diffs the mirror (before vs after your edits), identifies the affected source nodes, re-parses just those regions, and patches them back. Unchanged regions - tables, code blocks, links, metadata - pass through untouched.
+
+This is not Pandoc. There is no whole-document re-serialization, no normalization, no lost formatting. Format-specific constructs with no target equivalent pass through as literal text and round-trip verbatim.
 
 * Usage
 
@@ -32,12 +49,6 @@ To paste a kill unconverted, press =C-u= before the paste command, or bind =as-o
 as-org needs Emacs 29.1 or newer, built with tree-sitter support. Markdown buffers are the buffers in =markdown-mode= or =gfm-mode=, from the markdown-mode package.
 
 The Markdown parser needs the tree-sitter grammars =markdown= and =markdown-inline= from [[https://github.com/tree-sitter-grammars/tree-sitter-markdown][tree-sitter-grammars/tree-sitter-markdown]]. =M-x as-org-md-install-grammars= builds and installs both; it needs git and a C compiler. A grammar works with one tree-sitter ABI of Emacs, so after a major Emacs upgrade you may need to run it again.
-
-* Status
-
-as-org is no longer experimental, but take care with large and important documents. Org is a tree and Markdown is a flat list of blocks with many dialects, so an edit in one place can now and then change text somewhere else. Keep such documents under version control. When as-org does something wrong, please open an issue with the text that shows it.
-
-Markdown and Org do not share every construct. A construct with no counterpart in the other format passes through as plain text and comes back unchanged.
 
 * Similar packages
 
