@@ -92,7 +92,7 @@ FIX is the change the parser makes to values, such as unescaping pipes."
   (let ((source (substring text (as-org-model-start node) (as-org-model-end node))))
     (if (eq (as-org-model-type node) 'linebreak)
         (expect source :to-match "\\`\\\\\\\\[ \t]*\n[ \t]*\\'")
-      (expect (funcall fix source) :to-equal (as-org-org--render-node node))))
+      (expect (funcall fix source) :to-equal (as-org-org-render-node node))))
   (dolist (child (as-org-model-children node))
     (as-org-test-org-inline-sits text child fix)))
 
@@ -147,6 +147,10 @@ FIX is the change the parser makes to values, such as unescaping pipes."
 
   (it "writes verbatim as Markdown code"
     (expect (as-org-test-org->md "=verb=") :to-equal "`verb`"))
+
+  (it "renders an empty quote as its two lines alone"
+    (expect (as-org-org-render-node (as-org-model-node 'blockquote))
+            :to-equal "#+begin_quote\n#+end_quote"))
 
   (it "writes one Markdown separator row for a table with many hlines, or none"
     (expect (as-org-test-org->md "| A | B |\n|---+---|\n| 1 | 2 |\n|---+---|\n| 3 | 4 |\n")

@@ -472,7 +472,7 @@ inline grammar parsed apart, a `passthrough' of \\|, becomes text."
 (defun as-org-md--render-cell-child (child)
   "Render CHILD of a table cell, with each `|' as `\\|'.
 A `passthrough' child already holds its escapes and stays as it is."
-  (let ((rendered (as-org-md--render-node child)))
+  (let ((rendered (as-org-md-render-node child)))
     (if (eq (as-org-model-type child) 'passthrough)
         rendered
       (replace-regexp-in-string "|" "\\\\|" rendered))))
@@ -664,9 +664,9 @@ characters in HOLES."
 
 (defun as-org-md-render (ast)
   "Render model AST to Markdown format string."
-  (as-org-md--render-node ast))
+  (as-org-md-render-node ast))
 
-(defun as-org-md--render-node (node)
+(defun as-org-md-render-node (node)
   "Render a single model NODE to Markdown."
   (pcase (as-org-model-type node)
     ('document
@@ -723,11 +723,11 @@ line, not only at the start as CommonMark does."
 
 (defun as-org-md--render-blocks (nodes)
   "Render block-level NODES, separated by blank lines."
-  (as-org-model-render-blocks nodes #'as-org-md--render-node))
+  (as-org-model-render-blocks nodes #'as-org-md-render-node))
 
 (defun as-org-md--render-children (node)
   "Render children of NODE concatenated."
-  (mapconcat #'as-org-md--render-node
+  (mapconcat #'as-org-md-render-node
              (as-org-model-children node) ""))
 
 (defun as-org-md--render-list (node)
@@ -747,7 +747,7 @@ line, not only at the start as CommonMark does."
                               ('checked "[x] ")
                               ('unchecked "[ ] ")
                               (_ ""))
-                            #'as-org-md--render-node))
+                            #'as-org-md-render-node))
 
 (defun as-org-md--render-cell-content (cell)
   "Render the inline children of CELL, with each bare `|' as `\\|'.

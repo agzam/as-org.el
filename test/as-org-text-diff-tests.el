@@ -270,20 +270,18 @@ RUNS holds (START END IDX) triples in buffer positions."
     (expect (as-org-render 'rst '(:type document)) :to-throw 'error)
     (expect (as-org-render-node 'rst '(:type document)) :to-throw 'error))
 
-  (it "loads the parser or renderer of the format it is asked for"
-    (spy-on 'require :and-call-through)
-    (spy-on 'as-org-md-parse :and-return-value '(:type document))
-    (let ((doc (as-org-model-document :children (list (as-org-model-paragraph)))))
-      (as-org-parse 'org "x")
-      (expect 'require :to-have-been-called-with 'as-org-org)
-      (as-org-parse 'markdown "x")
-      (expect 'require :to-have-been-called-with 'as-org-md)
-      (dolist (call (list (lambda () (as-org-render 'org doc)) (lambda () (as-org-render 'markdown doc))
-                          (lambda () (as-org-render-node 'org doc))
-                          (lambda () (as-org-render-node 'markdown doc))))
-        (spy-calls-reset 'require)
-        (funcall call)
-        (expect (spy-calls-count 'require) :to-equal 1)))))
+  (it "hands each format to its own parser and renderer, and returns what they return"
+    (let ((doc (as-org-model-document :children (list (as-org-model-paragraph))))
+          (handlers '(as-org-md-parse as-org-org-parse as-org-md-render as-org-org-render
+                      as-org-md-render-node as-org-org-render-node)))
+      (dolist (handler handlers)
+        (spy-on handler :and-return-value handler))
+      (expect (list (as-org-parse 'markdown "x") (as-org-parse 'org "x")
+                    (as-org-render 'markdown doc) (as-org-render 'org doc)
+                    (as-org-render-node 'markdown doc) (as-org-render-node 'org doc))
+              :to-equal handlers)
+      (expect 'as-org-md-parse :to-have-been-called-with "x")
+      (expect 'as-org-org-render-node :to-have-been-called-with doc))))
 
 ;;;; as-org--same-structure-p
 

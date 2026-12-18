@@ -671,9 +671,7 @@ Each entry is a plist with :name, :source, :edits and :expected.")
   (it "diff counts the blocks edited in the mirror, in the mirror's format"
     (as-org-fixture-with-source #'markdown-mode "| a |\n|---|\n| 1 |\n\nB\n\nC"
       (as-org)
-      (spy-on 'require :and-call-through)
       (as-org-diff)
-      (expect 'require :to-have-been-called-with 'as-org-diff)
       (expect (with-current-buffer "*as-org-diff*" (buffer-string))
               :to-equal "Modified: 0 node(s)\nInserted: 0 node(s)\nDeleted:  0 node(s)\nUnchanged: 3 node(s)\n")
       (as-org-fixture--at "B")

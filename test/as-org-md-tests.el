@@ -301,6 +301,57 @@
 
 (provide 'as-org-md-tests)
 
+;;;; One node rendered alone
+
+(defconst as-org-test-word
+  (gen/fmap (lambda (s) (concat "w" s)) gen/string-alphanumeric)
+  "A word that reads as plain text in both formats.")
+
+(describe "One node rendered alone"
+
+  (it "closes a code block on a line of its own, whatever its body ends with"
+    (tc/checking "code block close" (:num-tests 100 :seed 42)
+        [format (gen/elements '(markdown org))
+         lines (gen/not-empty (gen/list as-org-test-word))
+         final-newline gen/boolean]
+      (let* ((text (string-join lines "\n"))
+             (block (as-org-model-node 'code-block
+                                       :props (list :language "sh"
+                                                    :body (concat text (when final-newline "\n")))))
+             (rendered (as-org-render-node format block))
+             (rendered-lines (split-string rendered "\n"))
+             ;; A Markdown fence closes with the backticks it opened with.
+             (closing (if (eq format 'org)
+                          "#+end_src"
+                        (string-remove-suffix "sh" (car rendered-lines))))
+             (parsed (car (as-org-model-children (as-org-parse format rendered)))))
+        (expect (list (car (last rendered-lines))
+                      (as-org-model-type parsed)
+                      (as-org-model-prop parsed :language)
+                      (as-org-model-prop parsed :body))
+                :to-equal (list closing 'code-block "sh" (concat text "\n"))))))
+
+  (it "renders a lone list item as a list of that one item"
+    (tc/checking "lone item" (:num-tests 60 :seed 42)
+        [format (gen/elements '(markdown org))
+         word as-org-test-word
+         checkbox (gen/elements '(nil checked unchecked))]
+      (let* ((item (as-org-model-node
+                    'list-item :props (list :checkbox checkbox)
+                    :children (list (as-org-model-node
+                                     'paragraph
+                                     :children (list (as-org-model-node 'text :props (list :value word)))))))
+             (parsed-list (car (as-org-model-children
+                                (as-org-parse format (as-org-render-node format item)))))
+             (parsed-item (car (as-org-model-children parsed-list)))
+             (paragraph (car (as-org-model-children parsed-item))))
+        (expect (list (as-org-model-type parsed-list)
+                      (as-org-model-prop parsed-list :ordered)
+                      (length (as-org-model-children parsed-list))
+                      (as-org-model-prop parsed-item :checkbox)
+                      (as-org-model-prop (car (as-org-model-children paragraph)) :value))
+                :to-equal (list 'list nil 1 checkbox word))))))
+
 ;; Local Variables:
 ;; read-symbol-shorthands: (("stest/" . "spec-test-") ("gen/" . "test-check-gen-") ("prop/" . "test-check-prop-") ("tc/" . "test-check-"))
 ;; End:

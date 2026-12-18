@@ -26,20 +26,14 @@
 
 (require 'cl-lib)
 (require 'as-org-model)
+(require 'as-org-md)
+(require 'as-org-org)
+(require 'as-org-diff)
 
 (defgroup as-org nil
   "Edit Markdown as Org and Org as Markdown."
   :group 'tools
   :prefix "as-org-")
-
-;; The parsers and renderers load on first use.
-(declare-function as-org-md-parse "as-org-md")
-(declare-function as-org-md-render "as-org-md")
-(declare-function as-org-org-parse "as-org-org")
-(declare-function as-org-org-render "as-org-org")
-(declare-function as-org-diff-ast "as-org-diff")
-(declare-function as-org-md--render-node "as-org-md")
-(declare-function as-org-org--render-node "as-org-org")
 
 ;;;; Internal variables
 
@@ -112,24 +106,16 @@ Markdown falls back to `text-mode' when `markdown-mode' is not installed."
 FORMAT is `markdown' or `org'.  The tree is made of the nodes of
 as-org-model.el."
   (pcase format
-    ('markdown
-     (require 'as-org-md)
-     (as-org-md-parse text))
-    ('org
-     (require 'as-org-org)
-     (as-org-org-parse text))
+    ('markdown (as-org-md-parse text))
+    ('org (as-org-org-parse text))
     (_ (error "Unsupported parse format: %s" format))))
 
 (defun as-org-render (format ast)
   "Return the text of the document tree AST, written in FORMAT.
 FORMAT is `markdown' or `org'."
   (pcase format
-    ('org
-     (require 'as-org-org)
-     (as-org-org-render ast))
-    ('markdown
-     (require 'as-org-md)
-     (as-org-md-render ast))
+    ('org (as-org-org-render ast))
+    ('markdown (as-org-md-render ast))
     (_ (error "Unsupported render format: %s" format))))
 
 ;;;; Render with map
@@ -162,12 +148,8 @@ RENDER-MAP is a list of (INDEX SOURCE-NODE MIRROR-START MIRROR-END)."
 (defun as-org-render-node (format node)
   "Render a single NODE to FORMAT string."
   (pcase format
-    ('org
-     (require 'as-org-org)
-     (as-org-org--render-node node))
-    ('markdown
-     (require 'as-org-md)
-     (as-org-md--render-node node))
+    ('org (as-org-org-render-node node))
+    ('markdown (as-org-md-render-node node))
     (_ (error "Unsupported render format: %s" format))))
 
 ;;;; Commit
@@ -704,10 +686,8 @@ REGION-BOUNDS, when non-nil, holds the start of the converted region."
                        (point-min) (point-max)))
          ;; Both texts parse in one format: the Markdown and the Org parser
          ;; can read the same block into nodes with different props.
-         (diff (progn
-                 (require 'as-org-diff)
-                 (as-org-diff-ast (as-org-parse target-fmt as-org--mirror-text)
-                                  (as-org-parse target-fmt mirror-text)))))
+         (diff (as-org-diff-ast (as-org-parse target-fmt as-org--mirror-text)
+                                (as-org-parse target-fmt mirror-text))))
     (with-output-to-temp-buffer "*as-org-diff*"
       (princ (format "Modified: %d node(s)\n" (length (plist-get diff :modified))))
       (princ (format "Inserted: %d node(s)\n" (length (plist-get diff :inserted))))

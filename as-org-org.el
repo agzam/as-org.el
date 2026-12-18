@@ -663,9 +663,9 @@ a blank or structural one.  Returns (paragraph-node next-i next-pos)."
 
 (defun as-org-org-render (ast)
   "Render model AST to Org format string."
-  (as-org-org--render-node ast))
+  (as-org-org-render-node ast))
 
-(defun as-org-org--render-node (node)
+(defun as-org-org-render-node (node)
   "Render a single model NODE to Org syntax."
   (pcase (as-org-model-type node)
     ('document
@@ -717,11 +717,11 @@ a blank or structural one.  Returns (paragraph-node next-i next-pos)."
 
 (defun as-org-org--render-blocks (nodes)
   "Render block-level NODES, separated by blank lines."
-  (as-org-model-render-blocks nodes #'as-org-org--render-node))
+  (as-org-model-render-blocks nodes #'as-org-org-render-node))
 
 (defun as-org-org--render-children (node)
   "Render children of NODE concatenated."
-  (mapconcat #'as-org-org--render-node
+  (mapconcat #'as-org-org-render-node
              (as-org-model-children node) ""))
 
 (defun as-org-org--render-list (node)
@@ -743,14 +743,14 @@ otherwise emits an unordered \"- \" marker."
                               ('checked "[X] ")
                               ('unchecked "[ ] ")
                               (_ ""))
-                            #'as-org-org--render-node))
+                            #'as-org-org-render-node))
 
 (defun as-org-org--render-cell-content (cell)
   "Render CELL's inline children to a string (no surrounding padding).
 A pipe comes out as \\|, the escape the parser reads, except in a
 `passthrough' child, which already holds its escape."
   (mapconcat (lambda (child)
-               (let ((rendered (as-org-org--render-node child)))
+               (let ((rendered (as-org-org-render-node child)))
                  (if (eq (as-org-model-type child) 'passthrough)
                      rendered
                    (replace-regexp-in-string "|" "\\\\|" rendered))))
