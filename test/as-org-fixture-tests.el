@@ -553,6 +553,29 @@ Each entry is a plist with :name, :source, :edits and :expected.")
                 :to-equal (list nil source "**x**\n\nB para\n\nDC" 8))
         (expect 'message :to-have-been-called-with "as-org: committed %d change(s)" 1))))
 
+  ;; A yank from another mirror keeps that mirror's `as-org-node-idx', which
+  ;; can name no block of this source.
+  (it "commit takes a block pasted from another mirror, whatever index it carries"
+    (tc/checking "foreign index" (:num-tests 20 :seed 42)
+        [idx (gen/choose 1 4)
+         word (gen/fmap (lambda (s) (concat "w" s)) gen/string-alphanumeric)]
+      (as-org-fixture-with-source #'markdown-mode "a"
+        (with-current-buffer (as-org)
+          (goto-char (point-max))
+          (insert "\n\n" (propertize word 'as-org-node-idx idx))
+          (as-org-commit))
+        (expect (buffer-string) :to-equal (concat "a\n\n" word)))))
+
+  (it "commit counts a pasted block whose index equals the mirror's block count"
+    (as-org-fixture-with-source #'markdown-mode "a"
+      (spy-on 'message)
+      (with-current-buffer (as-org)
+        (goto-char (point-max))
+        (insert "\n\n" (propertize "b" 'as-org-node-idx 1))
+        (as-org-commit))
+      (expect (buffer-string) :to-equal "a\n\nb")
+      (expect 'message :to-have-been-called-with "as-org: committed %d change(s)" 1)))
+
   (it "commit with nothing changed goes back to the same text without asking"
     (as-org-fixture-with-source #'markdown-mode "**x**\n\nB para"
       (let ((source (current-buffer))
