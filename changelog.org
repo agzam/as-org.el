@@ -1,6 +1,6 @@
 #+TITLE: Changelog
 
-* Unreleased
+* 2.0.1
 - =as-org-yank-mode= works with =kill-transform-function=: a kill that function rejects no longer changes the format of the kill before it, which made the next paste convert text that was neither Markdown nor Org
 - =as-org-yank-mode= works with =kill-do-not-save-duplicates=: killing the same text twice in an Org or Markdown buffer adds it to the kill ring once
 
