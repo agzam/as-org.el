@@ -42,8 +42,12 @@ To paste a kill unconverted, press =C-u= before the paste command, or bind =as-o
 
 * Installation
 
+Available on [[https://melpa.org/#/as-org][MELPA]]:
+
 #+begin_src emacs-lisp
-(package-vc-install "https://github.com/agzam/as-org.el")
+(use-package as-org
+  :ensure t
+  :defer t)
 #+end_src
 
 as-org needs Emacs 29.1 or newer, built with tree-sitter support. Markdown buffers are the buffers in =markdown-mode= or =gfm-mode=, from the markdown-mode package.
