@@ -41,13 +41,22 @@ about it.")
 
 ;;;; Kill side
 
-(defun as-org-yank--tag-kill (&rest _)
-  "Record the current buffer's markup format on the newest kill.
-`:after' advice for `kill-new', which every kill goes through."
-  (when-let* (((not as-org-yank--reading-kill))
-              (format (as-org--detect-source-format))
-              (text (car kill-ring)))
-    (put-text-property 0 (length text) 'as-org-format format text)))
+(defun as-org-yank--tag-kill-a (fn &rest args)
+  "Call FN with ARGS, and record the current buffer's format on the kill.
+`:around' advice for `kill-new', which every kill goes through.  The tag
+goes on right after `kill-transform-function', which may reject the kill
+or strip its properties, and before `kill-new' looks for a duplicate."
+  (if-let* (((not as-org-yank--reading-kill))
+            (format (as-org--detect-source-format)))
+      (let* ((transform (or kill-transform-function #'identity))
+             (kill-transform-function
+              (lambda (text)
+                (when-let* ((kill (funcall transform text)))
+                  ;; No copy: an Evil register holds this same string.
+                  (put-text-property 0 (length kill) 'as-org-format format kill)
+                  kill))))
+        (apply fn args))
+    (apply fn args)))
 
 (defun as-org-yank--reading-kill-a (fn &rest args)
   "Call FN with ARGS while `as-org-yank--reading-kill' is t.
@@ -128,13 +137,13 @@ before the paste, or `as-org-yank-inhibit' bound around it, pastes as is."
   :group 'as-org
   (if as-org-yank-mode
       (progn
-        (advice-add 'kill-new :after #'as-org-yank--tag-kill)
+        (advice-add 'kill-new :around #'as-org-yank--tag-kill-a)
         (advice-add 'current-kill :around #'as-org-yank--reading-kill-a)
         (add-hook 'yank-transform-functions #'as-org-yank--transform)
         ;; Before Evil loads, Emacs keeps this advice until Evil defines them.
         (advice-add 'evil-paste-after :around #'as-org-yank--evil-paste-a)
         (advice-add 'evil-paste-before :around #'as-org-yank--evil-paste-a))
-    (advice-remove 'kill-new #'as-org-yank--tag-kill)
+    (advice-remove 'kill-new #'as-org-yank--tag-kill-a)
     (advice-remove 'current-kill #'as-org-yank--reading-kill-a)
     (remove-hook 'yank-transform-functions #'as-org-yank--transform)
     (advice-remove 'evil-paste-after #'as-org-yank--evil-paste-a)

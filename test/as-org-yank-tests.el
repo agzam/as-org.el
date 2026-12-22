@@ -10,6 +10,7 @@
 ;;; Code:
 
 (require 'buttercup)
+(require 'test-check)
 (require 'as-org)
 (require 'as-org-yank)
 
@@ -30,28 +31,102 @@ FORMAT is `org', `markdown' or nil for a buffer of neither format."
           :and-call-fake (lambda (format ast)
                            (format "%s:%s" format (cadr ast)))))
 
-(describe "as-org-yank--tag-kill"
-  (it "records the format of the buffer the kill came from"
-    (as-org-yank-test-with-buffer 'org
-      (let ((kill-ring (list (copy-sequence "* heading"))))
-        (as-org-yank--tag-kill)
-        (expect (get-text-property 0 'as-org-format (car kill-ring))
-                :to-be 'org))))
+(defmacro as-org-yank-test-with-kill-ring (options &rest body)
+  "Run BODY with the mode on, an empty kill ring and OPTIONS let-bound."
+  (declare (indent 1))
+  `(let ((kill-ring nil)
+         (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil)
+         (interprogram-paste-function nil)
+         ,@options)
+     (as-org-yank-mode 1)
+     (unwind-protect (progn ,@body)
+       (as-org-yank-mode -1))))
 
-  (it "leaves kills from other buffers alone"
-    (as-org-yank-test-with-buffer nil
-      (let ((kill-ring (list (copy-sequence "plain"))))
-        (as-org-yank--tag-kill)
-        (expect (get-text-property 0 'as-org-format (car kill-ring))
-                :to-be nil))))
+(defun as-org-yank-test-kill (format text)
+  "Put a copy of TEXT on the kill ring from a FORMAT buffer."
+  (as-org-yank-test-with-buffer format (kill-new (copy-sequence text))))
 
-  (it "leaves text read from another program alone"
-    (as-org-yank-test-with-buffer 'org
-      (let ((kill-ring (list (copy-sequence "* heading")))
-            (as-org-yank--reading-kill t))
-        (as-org-yank--tag-kill)
-        (expect (get-text-property 0 'as-org-format (car kill-ring))
-                :to-be nil)))))
+(defun as-org-yank-test-ring ()
+  "Return the kill ring as a list of (TEXT FORMAT)."
+  (mapcar (lambda (kill)
+            (list (substring-no-properties kill)
+                  (get-text-property 0 'as-org-format kill)))
+          kill-ring))
+
+(defun as-org-yank-test-reject-blank (text)
+  "Return TEXT unless it is blank, as the Emacs manual suggests.
+For `kill-transform-function'."
+  (and (not (string-blank-p text)) text))
+
+(describe "Kills with as-org-yank-mode on"
+  (it "record the format of the buffer they came from"
+    (as-org-yank-test-with-kill-ring ()
+      (as-org-yank-test-kill 'org "* heading")
+      (as-org-yank-test-kill 'markdown "# heading")
+      (as-org-yank-test-kill nil "plain")
+      (expect (as-org-yank-test-ring)
+              :to-equal '(("plain" nil) ("# heading" markdown) ("* heading" org)))))
+
+  (it "stay one entry when consecutive kills append to each other"
+    (as-org-yank-test-with-kill-ring ()
+      (as-org-yank-test-kill 'org "* head")
+      (as-org-yank-test-with-buffer 'org (kill-append (copy-sequence "ing") nil))
+      (expect (as-org-yank-test-ring) :to-equal '(("* heading" org)))))
+
+  (it "leave the older kill alone when `kill-transform-function' rejects them"
+    (as-org-yank-test-with-kill-ring
+        ((kill-transform-function #'as-org-yank-test-reject-blank))
+      (as-org-yank-test-kill nil "(* a *b*)")
+      (as-org-yank-test-kill 'org "  \n")
+      (expect (as-org-yank-test-ring) :to-equal '(("(* a *b*)" nil)))))
+
+  (it "keep their format when `kill-transform-function' strips properties"
+    (as-org-yank-test-with-kill-ring
+        ((kill-transform-function #'substring-no-properties))
+      (as-org-yank-test-kill 'org "* heading")
+      (expect (as-org-yank-test-ring) :to-equal '(("* heading" org)))))
+
+  (it "stay single under `kill-do-not-save-duplicates'"
+    (as-org-yank-test-with-kill-ring ((kill-do-not-save-duplicates t))
+      (as-org-yank-test-kill 'org "* heading")
+      (as-org-yank-test-kill 'org "* heading")
+      (expect (as-org-yank-test-ring) :to-equal '(("* heading" org)))))
+
+  (it "record their format on the string itself, which an Evil register shares"
+    ;; The register may outlive the kill ring entry.
+    (as-org-yank-test-with-kill-ring ()
+      (let ((register (copy-sequence "* heading\n")))
+        (as-org-yank-test-with-buffer 'org (kill-new register))
+        (expect (get-text-property 0 'as-org-format register) :to-be 'org))))
+
+  (it "fill the ring as they do with the mode off, each with its own format"
+    ;; The expected ring follows the documentation of `kill-new' and the two
+    ;; options, on (TEXT FORMAT) pairs.
+    (tc/checking "kill ring" (:num-tests 300 :seed 42)
+        [kills (gen/vector (gen/tuple (gen/elements '(org markdown nil))
+                                      (gen/elements '("a" "b" " ")))
+                           0 8)
+         unique gen/boolean
+         transform (gen/elements '(nil as-org-yank-test-reject-blank
+                                   substring-no-properties))]
+      (let ((expected
+             (seq-reduce
+              (pcase-lambda (ring `[,format ,text])
+                (let ((kill (list text format)))
+                  (if (or (and unique (equal kill (car ring)))
+                          (and (eq transform 'as-org-yank-test-reject-blank)
+                               (equal text " ")))
+                      ring
+                    (cons kill ring))))
+              kills nil)))
+        (as-org-yank-test-with-kill-ring
+            ((kill-do-not-save-duplicates unique)
+             (kill-transform-function transform))
+          (seq-do (pcase-lambda (`[,format ,text])
+                    (as-org-yank-test-kill format text))
+                  kills)
+          (expect (as-org-yank-test-ring) :to-equal expected))))))
 
 (describe "as-org-yank--format-of"
   (it "reads the property off the text"
@@ -178,14 +253,14 @@ FORMAT is `org', `markdown' or nil for a buffer of neither format."
     (as-org-yank-mode 1)
     (expect (memq #'as-org-yank--transform yank-transform-functions)
             :to-be-truthy)
-    (expect (advice-member-p #'as-org-yank--tag-kill 'kill-new)
+    (expect (advice-member-p #'as-org-yank--tag-kill-a 'kill-new)
             :to-be-truthy)
     (expect (advice-member-p #'as-org-yank--reading-kill-a 'current-kill)
             :to-be-truthy)
     (as-org-yank-mode -1)
     (expect (memq #'as-org-yank--transform yank-transform-functions)
             :to-be nil)
-    (expect (advice-member-p #'as-org-yank--tag-kill 'kill-new)
+    (expect (advice-member-p #'as-org-yank--tag-kill-a 'kill-new)
             :to-be nil)
     (expect (advice-member-p #'as-org-yank--reading-kill-a 'current-kill)
             :to-be nil))
@@ -211,7 +286,7 @@ FORMAT is `org', `markdown' or nil for a buffer of neither format."
       (load "as-org-yank" nil t)
       (expect after-load-alist :to-be nil)
       (expect yank-transform-functions :to-be nil)
-      (expect (advice-member-p #'as-org-yank--tag-kill 'kill-new) :to-be nil)
+      (expect (advice-member-p #'as-org-yank--tag-kill-a 'kill-new) :to-be nil)
       (expect (advice-member-p #'as-org-yank--evil-paste-a 'evil-paste-after) :to-be nil)))
 
   (it "converts a real kill on a real yank"
@@ -241,4 +316,8 @@ FORMAT is `org', `markdown' or nil for a buffer of neither format."
         (expect (buffer-string) :to-equal "* not really org")))))
 
 (provide 'as-org-yank-tests)
+
+;; Local Variables:
+;; read-symbol-shorthands: (("gen/" . "test-check-gen-") ("prop/" . "test-check-prop-") ("tc/" . "test-check-"))
+;; End:
 ;;; as-org-yank-tests.el ends here
