@@ -511,7 +511,7 @@ Each entry is a plist with :name, :source, :edits and :expected.")
                 :to-equal '(text-mode t "# a")))))
 
   (it "convert and commit work in the markdown-ts-mode that comes with Emacs"
-    (assume (fboundp 'markdown-ts-mode) "This Emacs has no markdown-ts-mode")
+    (assume (require 'markdown-ts-mode nil t) "This Emacs has no markdown-ts-mode")
     (expect (as-org-fixture--run #'markdown-ts-mode "# a\n\n| b |\n|---|\n| c |" '(("c" . "d")))
             :to-equal "# a\n\n| b |\n|---|\n| d |"))
 
