@@ -510,6 +510,11 @@ Each entry is a plist with :name, :source, :edits and :expected.")
                   (list major-mode as-org-mirror-mode (buffer-string)))
                 :to-equal '(text-mode t "# a")))))
 
+  (it "convert and commit work in the markdown-ts-mode that comes with Emacs"
+    (assume (fboundp 'markdown-ts-mode) "This Emacs has no markdown-ts-mode")
+    (expect (as-org-fixture--run #'markdown-ts-mode "# a\n\n| b |\n|---|\n| c |" '(("c" . "d")))
+            :to-equal "# a\n\n| b |\n|---|\n| d |"))
+
   (it "convert replaces a stale mirror, even a read-only one"
     (as-org-fixture-with-source #'markdown-mode "# a"
       (with-current-buffer (get-buffer-create (format "*as-org:%s:org*" (buffer-name)))

@@ -81,7 +81,9 @@ Indexed by render-map node index.")
   "Detect the source format of BUFFER (or current buffer)."
   (with-current-buffer (or buffer (current-buffer))
     (cond
-     ((derived-mode-p 'gfm-mode 'markdown-mode) 'markdown)
+     ;; Some Markdown modes do not derive from `markdown-mode'.
+     ((derived-mode-p 'gfm-mode 'markdown-mode 'markdown-ts-mode 'markdown-modern-mode)
+      'markdown)
      ((derived-mode-p 'org-mode) 'org)
      (t nil))))
 
