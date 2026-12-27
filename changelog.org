@@ -1,6 +1,6 @@
 #+TITLE: Changelog
 
-* Unreleased
+* 2.1.0
 - =as-org= and =as-org-yank-mode= work in =markdown-modern-mode=, and in the =markdown-ts-mode= from MELPA for Emacs 29 and 30; =as-org= used to stop there with "This buffer is neither Markdown nor Org". The =markdown-ts-mode= built into Emacs 31 already worked
 - Commit asks "Source buffer was modified since conversion" only when the text of the source changed. It used to ask when Emacs had only redrawn the source, as when you scrolled it in another window
 

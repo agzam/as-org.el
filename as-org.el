@@ -6,7 +6,7 @@
 ;; Assisted-by: ECA:claude-opus-5
 ;; Maintainer: Ag Ibragimov <agzam.ibragimov@gmail.com>
 ;; Created: May 09, 2026
-;; Version: 2.0.1
+;; Version: 2.1.0
 ;; Keywords: text outlines convenience
 ;; Homepage: https://github.com/agzam/as-org.el
 ;; Package-Requires: ((emacs "29.1"))
