@@ -265,6 +265,12 @@ RUNS holds (START END IDX) triples in buffer positions."
     (expect (mapcar #'as-org--major-mode-for-format '(org markdown rst))
             :to-equal '(org-mode markdown-mode fundamental-mode)))
 
+  (it "knows every Markdown mode, whether it derives from markdown-mode or not"
+    (dolist (mode '(markdown-mode gfm-mode markdown-ts-mode markdown-modern-mode))
+      (with-temp-buffer
+        (setq major-mode mode)
+        (expect (list mode (as-org--detect-source-format)) :to-equal (list mode 'markdown)))))
+
   (it "signals for a format it has no parser or renderer for"
     (expect (as-org-parse 'rst "x") :to-throw 'error)
     (expect (as-org-render 'rst '(:type document)) :to-throw 'error)

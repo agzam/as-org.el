@@ -510,6 +510,11 @@ Each entry is a plist with :name, :source, :edits and :expected.")
                   (list major-mode as-org-mirror-mode (buffer-string)))
                 :to-equal '(text-mode t "# a")))))
 
+  (it "convert and commit work in the markdown-ts-mode that comes with Emacs"
+    (assume (fboundp 'markdown-ts-mode) "This Emacs has no markdown-ts-mode")
+    (expect (as-org-fixture--run #'markdown-ts-mode "# a\n\n| b |\n|---|\n| c |" '(("c" . "d")))
+            :to-equal "# a\n\n| b |\n|---|\n| d |"))
+
   (it "convert replaces a stale mirror, even a read-only one"
     (as-org-fixture-with-source #'markdown-mode "# a"
       (with-current-buffer (get-buffer-create (format "*as-org:%s:org*" (buffer-name)))
@@ -613,6 +618,41 @@ Each entry is a plist with :name, :source, :edits and :expected.")
         (spy-on 'yes-or-no-p :and-return-value t)
         (as-org-commit)
         (expect (buffer-string) :to-equal "za\n\nb"))))
+
+  (it "commit does not ask when only text properties of the source changed, as when it is redrawn"
+    (as-org-fixture-with-source #'markdown-mode "a"
+      (let ((source (current-buffer)))
+        (spy-on 'yes-or-no-p)
+        (with-current-buffer (as-org)
+          (with-current-buffer source
+            (with-silent-modifications (put-text-property 1 2 'face 'bold)))
+          (insert "z")
+          (as-org-commit))
+        (expect 'yes-or-no-p :not :to-have-been-called)
+        (expect (buffer-string) :to-equal "za"))))
+
+  (it "commit asks exactly when an edit touched the source, however often it was redrawn"
+    (spy-on 'yes-or-no-p :and-return-value t)
+    (tc/checking "source changes" (:num-tests 50 :seed 42)
+        [changes (gen/vector (gen/elements '(insert delete redraw)) 0 4)]
+      (spy-calls-reset 'yes-or-no-p)
+      (as-org-fixture-with-source #'markdown-mode "pim dax"
+        (let ((source (current-buffer)))
+          (with-current-buffer (as-org)
+            (with-current-buffer source
+              (seq-do (lambda (change)
+                        (pcase change
+                          ('insert (insert "x"))
+                          ('delete (delete-char 1))
+                          ;; A fresh list, as setting an `eq' value changes nothing.
+                          ('redraw (with-silent-modifications
+                                     (put-text-property (point-min) (point-max)
+                                                        'face (list 'bold))))))
+                      changes))
+            (insert "z")
+            (as-org-commit))))
+      (expect (spy-calls-count 'yes-or-no-p)
+              :to-equal (if (seq-intersection changes '(insert delete)) 1 0))))
 
   (it "commit refuses when the source is gone, and outside a mirror"
     (as-org-fixture-with-source #'markdown-mode "a"
