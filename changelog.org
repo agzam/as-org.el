@@ -1,5 +1,8 @@
 #+TITLE: Changelog
 
+* Unreleased
+- Commit asks "Source buffer was modified since conversion" only when the text of the source changed. It used to ask when Emacs had only redrawn the source, as when you scrolled it in another window
+
 * 2.0.1
 - =as-org-yank-mode= works with =kill-transform-function=: a kill that function rejects no longer changes the format of the kill before it, which made the next paste convert text that was neither Markdown nor Org
 - =as-org-yank-mode= works with =kill-do-not-save-duplicates=: killing the same text twice in an Org or Markdown buffer adds it to the kill ring once

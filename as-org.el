@@ -50,7 +50,8 @@
   "Format symbol of the mirror buffer (e.g. `org').")
 
 (defvar-local as-org--source-tick nil
-  "Source buffer `buffer-modified-tick' at conversion time.")
+  "Source buffer `buffer-chars-modified-tick' at conversion time.
+Fontification changes `buffer-modified-tick', but not this one.")
 
 (defvar-local as-org--source-text nil
   "Original source text at conversion time.")
@@ -468,7 +469,7 @@ Org for Markdown, Markdown for Org.  Edit it there, then commit with
          (mirror-name (format "*as-org:%s:%s*"
                               (buffer-name source-buf) target-fmt))
          (mirror-buf (get-buffer-create mirror-name))
-         (source-tick (buffer-modified-tick source-buf)))
+         (source-tick (buffer-chars-modified-tick source-buf)))
     (let* ((source-pos (- (point) (if region-active region-beg 1)))
            (win-offset (as-org--window-line))
            (render-result (as-org-render-with-map target-fmt source-ast))
@@ -566,7 +567,7 @@ stays as it was.  Then kill the mirror and go back to the source."
     (unless (buffer-live-p source-buf)
       (error "Source buffer no longer exists"))
     (when (and source-tick
-               (/= source-tick (buffer-modified-tick source-buf)))
+               (/= source-tick (buffer-chars-modified-tick source-buf)))
       (unless (yes-or-no-p
                "Source buffer was modified since conversion.  Commit anyway? ")
         (user-error "Commit cancelled")))
